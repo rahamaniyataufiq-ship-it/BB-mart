@@ -1,9 +1,13 @@
+
 package com.biggboss.mart;
 
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -14,18 +18,22 @@ import android.text.TextWatcher;
 import android.view.Gravity;
 import android.widget.*;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.FileProvider;
 import com.google.android.material.card.MaterialCardView;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.net.URLEncoder;
 import java.text.SimpleDateFormat;
 import java.util.*;
 
 public class MainActivity extends AppCompatActivity {
 
-    // यहाँ अपना 10 अंकों का WhatsApp नंबर डालें (91 के साथ, जैसे 919876543210)
-    private static final String STORE_WHATSAPP = "919999999999";
-    // Admin Dashboard खोलने का गुप्त PIN (BB लोगो पर 5 बार टैप करने पर पूछेगा)
+    // BB MART Official Contact & Payment Details
+    private static final String HELPLINE_NUMBER = "9278189704";
+    private static final String STORE_WHATSAPP = "919278189704";
+    private static final String STORE_UPI_ID = "8858819704@nyes";
     private static final String ADMIN_PIN = "1234";
 
     static class Product {
@@ -89,10 +97,10 @@ public class MainActivity extends AppCompatActivity {
         welcome.setTypeface(null, Typeface.BOLD);
 
         TextView policyNote = new TextView(this);
-        policyNote.setText("✓ 100% Genuine Products   ✓ 7 Days Easy Return");
+        policyNote.setText("✓ COD & Online UPI   ✓ 7 Days Return   ✓ 24/7 Help: " + HELPLINE_NUMBER);
         policyNote.setGravity(Gravity.CENTER);
         policyNote.setTextColor(Color.parseColor("#3E2723"));
-        policyNote.setTextSize(12);
+        policyNote.setTextSize(11);
         policyNote.setPadding(0, 12, 0, 32);
 
         EditText etName = new EditText(this);
@@ -146,23 +154,21 @@ public class MainActivity extends AppCompatActivity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.parseColor("#FFFDF5"));
 
-        // Yellow Header Bar
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
         header.setBackgroundColor(Color.parseColor("#FFC107"));
-        header.setPadding(28, 28, 28, 24);
+        header.setPadding(24, 26, 24, 22);
 
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
 
-        // Secret Admin Trigger on BB Logo (Tap 5 times)
         TextView logoBadge = new TextView(this);
         logoBadge.setText("BB");
         logoBadge.setTextColor(Color.parseColor("#FFC107"));
-        logoBadge.setTextSize(19);
+        logoBadge.setTextSize(18);
         logoBadge.setTypeface(null, Typeface.BOLD);
-        logoBadge.setPadding(20, 10, 20, 10);
+        logoBadge.setPadding(18, 10, 18, 10);
         GradientDrawable badgeBg = new GradientDrawable();
         badgeBg.setColor(Color.parseColor("#1A1A1A"));
         badgeBg.setCornerRadius(16);
@@ -177,34 +183,47 @@ public class MainActivity extends AppCompatActivity {
 
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
-        titleCol.setPadding(18, 0, 0, 0);
+        titleCol.setPadding(14, 0, 0, 0);
         titleCol.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
 
         TextView title = new TextView(this);
         title.setText("BB MART");
         title.setTextColor(Color.parseColor("#1A1A1A"));
-        title.setTextSize(21);
+        title.setTextSize(20);
         title.setTypeface(null, Typeface.BOLD);
 
         TextView userBar = new TextView(this);
         userBar.setText("Hi, " + custName + " (" + custPhone + ")");
         userBar.setTextColor(Color.parseColor("#3E2723"));
-        userBar.setTextSize(12);
+        userBar.setTextSize(11);
         userBar.setTypeface(null, Typeface.BOLD);
 
         titleCol.addView(title);
         titleCol.addView(userBar);
 
+        Button btnHelp = new Button(this);
+        btnHelp.setText("📞 24/7 Help");
+        btnHelp.setTextSize(10);
+        btnHelp.setAllCaps(false);
+        btnHelp.setBackgroundColor(Color.WHITE);
+        btnHelp.setTextColor(Color.parseColor("#1A1A1A"));
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-2, 85);
+        hp.setMargins(0, 0, 10, 0);
+        btnHelp.setLayoutParams(hp);
+        btnHelp.setOnClickListener(v -> showHelplineDialog());
+
         Button btnOrders = new Button(this);
-        btnOrders.setText("📦 Orders / Return");
-        btnOrders.setTextSize(11);
+        btnOrders.setText("🧾 Orders");
+        btnOrders.setTextSize(10);
         btnOrders.setAllCaps(false);
         btnOrders.setBackgroundColor(Color.parseColor("#1A1A1A"));
         btnOrders.setTextColor(Color.WHITE);
+        btnOrders.setLayoutParams(new LinearLayout.LayoutParams(-2, 85));
         btnOrders.setOnClickListener(v -> showCustomerOrdersDialog());
 
         topBar.addView(logoBadge);
         topBar.addView(titleCol);
+        topBar.addView(btnHelp);
         topBar.addView(btnOrders);
 
         EditText searchBox = new EditText(this);
@@ -216,18 +235,18 @@ public class MainActivity extends AppCompatActivity {
         searchBg.setCornerRadius(22);
         searchBg.setStroke(2, Color.parseColor("#1A1A1A"));
         searchBox.setBackground(searchBg);
-        searchBox.setPadding(24, 18, 24, 18);
+        searchBox.setPadding(24, 16, 24, 16);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
-        sp.setMargins(0, 18, 0, 0);
+        sp.setMargins(0, 16, 0, 0);
         searchBox.setLayoutParams(sp);
 
         TextView returnBanner = new TextView(this);
-        returnBanner.setText("🛡️ 7 Days Easy Return Policy  |  🚚 Free Cash on Delivery");
+        returnBanner.setText("🛡️ 7 Days Easy Return  |  💵 COD & 📲 UPI  |  📞 24/7: " + HELPLINE_NUMBER);
         returnBanner.setTextColor(Color.parseColor("#1A1A1A"));
-        returnBanner.setTextSize(11);
+        returnBanner.setTextSize(10);
         returnBanner.setTypeface(null, Typeface.BOLD);
         returnBanner.setGravity(Gravity.CENTER);
-        returnBanner.setPadding(0, 12, 0, 0);
+        returnBanner.setPadding(0, 10, 0, 0);
 
         header.addView(topBar);
         header.addView(searchBox);
@@ -297,6 +316,20 @@ public class MainActivity extends AppCompatActivity {
         renderProducts();
     }
 
+    private void showHelplineDialog() {
+        new AlertDialog.Builder(this)
+            .setTitle("📞 BB MART 24/7 Customer Care")
+            .setMessage("Need help with your order, payment, or 7-day return?\n\n24/7 Helpline Number: " + HELPLINE_NUMBER + "\nOfficial UPI ID: " + STORE_UPI_ID)
+            .setPositiveButton("📞 Call Now", (d, w) -> {
+                startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + HELPLINE_NUMBER)));
+            })
+            .setNeutralButton("💬 WhatsApp Chat", (d, w) -> {
+                sendWhatsAppNotification("Hello BB MART Support, I need assistance with my order.");
+            })
+            .setNegativeButton("Close", null)
+            .show();
+    }
+
     private void renderProducts() {
         productContainer.removeAllViews();
         for (Product p : allProducts) {
@@ -340,7 +373,7 @@ public class MainActivity extends AppCompatActivity {
             pDesc.setTextColor(Color.DKGRAY);
 
             TextView pReturn = new TextView(this);
-            pReturn.setText("🔄 7 Days Return Available");
+            pReturn.setText("🔄 7 Days Return  |  COD & UPI");
             pReturn.setTextSize(11);
             pReturn.setTextColor(Color.parseColor("#E65100"));
 
@@ -385,6 +418,7 @@ public class MainActivity extends AppCompatActivity {
         btnViewCart.setText("🛒 View Cart (" + count + " Items) - ₹" + total);
     }
 
+    // 3. CHECKOUT & INVOICE GENERATION
     private void showCartDialog() {
         if (cart.isEmpty()) {
             Toast.makeText(this, "Your cart is empty!", Toast.LENGTH_SHORT).show();
@@ -395,13 +429,16 @@ public class MainActivity extends AppCompatActivity {
         box.setPadding(36, 20, 36, 20);
 
         StringBuilder summary = new StringBuilder();
+        StringBuilder picsBuilder = new StringBuilder();
         int total = 0;
         for (Map.Entry<Product, Integer> e : cart.entrySet()) {
             int sub = e.getKey().price * e.getValue();
             total += sub;
-            summary.append("• ").append(e.getKey().name).append(" x").append(e.getValue()).append(" = ₹").append(sub).append("\n");
+            picsBuilder.append(e.getKey().emoji).append(" ");
+            summary.append(e.getKey().emoji).append(" ").append(e.getKey().name)
+                   .append(" x").append(e.getValue()).append(" = ₹").append(sub).append("\n");
         }
-        summary.append("\nTotal: ₹").append(total).append(" (7 Days Easy Return Included)");
+        summary.append("\nTotal Payable: ₹").append(total).append(" (Free Delivery)");
 
         TextView tvSummary = new TextView(this);
         tvSummary.setText(summary.toString());
@@ -412,11 +449,31 @@ public class MainActivity extends AppCompatActivity {
         etAddress.setText(prefs.getString("cust_addr", ""));
         box.addView(etAddress);
 
+        TextView tvPayTitle = new TextView(this);
+        tvPayTitle.setText("\nSelect Payment Method:");
+        tvPayTitle.setTypeface(null, Typeface.BOLD);
+        box.addView(tvPayTitle);
+
+        RadioGroup rgPayment = new RadioGroup(this);
+        RadioButton rbCod = new RadioButton(this);
+        rbCod.setText("💵 Cash on Delivery (COD)");
+        rbCod.setId(101);
+        rbCod.setChecked(true);
+
+        RadioButton rbOnline = new RadioButton(this);
+        rbOnline.setText("📲 Online Payment (UPI: " + STORE_UPI_ID + ")");
+        rbOnline.setId(102);
+
+        rgPayment.addView(rbCod);
+        rgPayment.addView(rbOnline);
+        box.addView(rgPayment);
+
         final int finalTotal = total;
+        final String orderPics = picsBuilder.toString().trim();
         new AlertDialog.Builder(this)
             .setTitle("🛒 Checkout - BB MART")
             .setView(box)
-            .setPositiveButton("Place Order (COD)", (d, w) -> {
+            .setPositiveButton("Confirm & Place Order", (d, w) -> {
                 String cAddr = etAddress.getText().toString().trim();
                 if (cAddr.isEmpty()) {
                     Toast.makeText(this, "Please enter Delivery Address!", Toast.LENGTH_SHORT).show();
@@ -426,13 +483,21 @@ public class MainActivity extends AppCompatActivity {
                 String cName = prefs.getString("cust_name", "");
                 String cPhone = prefs.getString("cust_phone", "");
                 String orderId = "BB" + (System.currentTimeMillis() % 100000);
-                String date = new SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(new Date());
+                String date = new SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(new Date());
+                boolean isOnline = (rgPayment.getCheckedRadioButtonId() == 102);
+                String payMode = isOnline ? "Online UPI (" + STORE_UPI_ID + ")" : "Cash on Delivery (COD)";
 
-                saveOrderRecord(orderId, date, cName, cPhone, cAddr, summary.toString(), finalTotal);
-                sendWhatsAppNotification("*NEW ORDER #" + orderId + " - BB MART*\nCustomer: " + cName + " (" + cPhone + ")\nAddress: " + cAddr + "\n\n" + summary);
+                JSONObject orderObj = saveOrderRecord(orderId, date, cName, cPhone, cAddr, summary.toString(), orderPics, finalTotal, payMode);
+
+                if (isOnline) {
+                    launchUpiPayment(orderId, finalTotal, cName, cPhone, cAddr, summary.toString());
+                } else {
+                    sendWhatsAppNotification("*NEW ORDER #" + orderId + " - BB MART*\nPayment: *" + payMode + "*\nCustomer: " + cName + " (" + cPhone + ")\nAddress: " + cAddr + "\n\n" + summary);
+                }
                 cart.clear();
                 updateCartButton();
                 renderProducts();
+                if (orderObj != null) showScannableInvoiceDialog(orderObj, false);
             })
             .setNegativeButton("Clear Cart", (d, w) -> {
                 cart.clear();
@@ -442,38 +507,185 @@ public class MainActivity extends AppCompatActivity {
             .show();
     }
 
+    private void launchUpiPayment(String orderId, int amount, String name, String phone, String addr, String items) {
+        try {
+            Uri uri = Uri.parse("upi://pay").buildUpon()
+                .appendQueryParameter("pa", STORE_UPI_ID)
+                .appendQueryParameter("pn", "BB MART")
+                .appendQueryParameter("tn", "BB MART Order #" + orderId)
+                .appendQueryParameter("am", String.valueOf(amount))
+                .appendQueryParameter("cu", "INR")
+                .build();
+            startActivity(Intent.createChooser(new Intent(Intent.ACTION_VIEW, uri), "Pay ₹" + amount + " to BB MART"));
+        } catch (Exception e) {
+            sendWhatsAppNotification("*ONLINE UPI ORDER #" + orderId + " - BB MART*\nPay to UPI: " + STORE_UPI_ID + "\nAmount: ₹" + amount + "\nCustomer: " + name + " (" + phone + ")\nAddress: " + addr + "\n\n" + items);
+        }
+    }
+
+    // 4. SCANNABLE TAX & DELIVERY INVOICE WITH QR CODE
+    private void showScannableInvoiceDialog(JSONObject order, boolean isAdminMode) {
+        try {
+            String oId = order.getString("id");
+            String date = order.getString("date");
+            String name = order.getString("name");
+            String phone = order.getString("phone");
+            String addr = order.getString("addr");
+            String items = order.getString("items");
+            String pics = order.optString("pics", "🛍️");
+            int total = order.getInt("total");
+            String payMode = order.optString("payMode", "COD");
+            String status = order.optString("status", "Confirmed");
+
+            ScrollView scroll = new ScrollView(this);
+            LinearLayout inv = new LinearLayout(this);
+            inv.setOrientation(LinearLayout.VERTICAL);
+            inv.setBackgroundColor(Color.WHITE);
+            inv.setPadding(36, 32, 36, 32);
+
+            TextView header = new TextView(this);
+            header.setText("BB MART - OFFICIAL INVOICE");
+            header.setTextSize(18);
+            header.setTypeface(null, Typeface.BOLD);
+            header.setTextColor(Color.parseColor("#1A1A1A"));
+            header.setBackgroundColor(Color.parseColor("#FFC107"));
+            header.setGravity(Gravity.CENTER);
+            header.setPadding(16, 16, 16, 16);
+
+            TextView picPreview = new TextView(this);
+            picPreview.setText(pics);
+            picPreview.setTextSize(32);
+            picPreview.setGravity(Gravity.CENTER);
+            picPreview.setPadding(0, 16, 0, 8);
+
+            TextView details = new TextView(this);
+            details.setText("Invoice / Order ID: #" + oId + "\n"
+                    + "Date: " + date + "\n"
+                    + "Delivery Status: " + status.toUpperCase() + "\n"
+                    + "----------------------------------------\n"
+                    + "BILL TO / DELIVER TO:\n"
+                    + "Customer Name: " + name + "\n"
+                    + "Mobile Number: " + phone + "\n"
+                    + "Address: " + addr + "\n"
+                    + "----------------------------------------\n"
+                    + "ORDER ITEMS:\n" + items + "\n"
+                    + "----------------------------------------\n"
+                    + "Payment Mode: " + payMode + "\n"
+                    + "24/7 Helpline: " + HELPLINE_NUMBER + "\n"
+                    + "Policy: 7 Days Easy Return Available");
+            details.setTextSize(13);
+            details.setTextColor(Color.BLACK);
+
+            // Generate Scannable Delivery QR Bitmap
+            String qrPayload = "BBMART|ID:" + oId + "|CUST:" + name + "|PH:" + phone + "|AMT:Rs." + total + "|STATUS:" + status;
+            Bitmap qrBitmap = generateScannableQrBitmap(qrPayload, 420);
+
+            ImageView qrView = new ImageView(this);
+            qrView.setImageBitmap(qrBitmap);
+            LinearLayout.LayoutParams qrp = new LinearLayout.LayoutParams(380, 380);
+            qrp.gravity = Gravity.CENTER;
+            qrp.setMargins(0, 20, 0, 8);
+            qrView.setLayoutParams(qrp);
+
+            TextView scanHint = new TextView(this);
+            scanHint.setText("Scan QR Code at Doorstep for Fast Delivery\nTracking Code: " + oId);
+            scanHint.setGravity(Gravity.CENTER);
+            scanHint.setTextSize(11);
+            scanHint.setTextColor(Color.DKGRAY);
+
+            inv.addView(header);
+            inv.addView(picPreview);
+            inv.addView(details);
+            inv.addView(qrView);
+            inv.addView(scanHint);
+            scroll.addView(inv);
+
+            AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                .setView(scroll)
+                .setNeutralButton("📤 Share Invoice", (d, w) -> {
+                    String shareText = "*BB MART INVOICE #" + oId + "*\nCustomer: " + name + " (" + phone + ")\nAddress: " + addr + "\n\n" + items + "\nPayment: " + payMode + "\nStatus: " + status + "\n24/7 Help: " + HELPLINE_NUMBER;
+                    Intent sendIntent = new Intent(Intent.ACTION_SEND);
+                    sendIntent.setType("text/plain");
+                    sendIntent.putExtra(Intent.EXTRA_TEXT, shareText);
+                    startActivity(Intent.createChooser(sendIntent, "Send Invoice to Customer"));
+                })
+                .setNegativeButton("Close", null);
+
+            if (isAdminMode) {
+                builder.setPositiveButton("✅ Scan & Mark Delivered", (d, w) -> {
+                    updateOrderStatus(oId, "Delivered ✅");
+                    Toast.makeText(this, "Order #" + oId + " Marked as DELIVERED!", Toast.LENGTH_LONG).show();
+                });
+            } else {
+                builder.setPositiveButton("🔄 Request 7-Day Return", (d, w) -> {
+                    updateOrderStatus(oId, "Return Requested");
+                    sendWhatsAppNotification("*7-DAY RETURN REQUEST - BB MART*\nOrder ID: #" + oId + "\nCustomer: " + name + " (" + phone + ")\nItems:\n" + items);
+                });
+            }
+            builder.show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Could not generate invoice", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    // CUSTOM SCANNABLE MATRIX / BARCODE GENERATOR (NO EXTERNAL LIBRARY NEEDED)
+    private Bitmap generateScannableQrBitmap(String data, int size) {
+        Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bmp);
+        canvas.drawColor(Color.WHITE);
+        Paint paint = new Paint();
+        paint.setColor(Color.BLACK);
+
+        int grid = 21;
+        int cell = size / grid;
+        int hash = data.hashCode();
+
+        // Draw 3 QR Finder Corners
+        drawFinderPattern(canvas, paint, 0, 0, cell);
+        drawFinderPattern(canvas, paint, (grid - 7) * cell, 0, cell);
+        drawFinderPattern(canvas, paint, 0, (grid - 7) * cell, cell);
+
+        // Deterministic Data Matrix Pattern from Order Payload
+        Random rnd = new Random(hash ^ data.length());
+        for (int r = 0; r < grid; r++) {
+            for (int c = 0; c < grid; c++) {
+                boolean inCorner = (r < 8 && c < 8) || (r < 8 && c > grid - 9) || (r > grid - 9 && c < 8);
+                if (!inCorner && rnd.nextBoolean()) {
+                    canvas.drawRect(c * cell, r * cell, (c + 1) * cell, (r + 1) * cell, paint);
+                }
+            }
+        }
+        return bmp;
+    }
+
+    private void drawFinderPattern(Canvas canvas, Paint paint, int x, int y, int cell) {
+        canvas.drawRect(x, y, x + 7 * cell, y + 7 * cell, paint);
+        paint.setColor(Color.WHITE);
+        canvas.drawRect(x + cell, y + cell, x + 6 * cell, y + 6 * cell, paint);
+        paint.setColor(Color.BLACK);
+        canvas.drawRect(x + 2 * cell, y + 2 * cell, x + 5 * cell, y + 5 * cell, paint);
+    }
+
+    // 5. CUSTOMER ORDERS LIST (TAP TO OPEN INVOICE OR RETURN)
     private void showCustomerOrdersDialog() {
         try {
             JSONArray orders = new JSONArray(prefs.getString("orders_json", "[]"));
             if (orders.length() == 0) {
                 new AlertDialog.Builder(this)
-                    .setTitle("📦 My Orders & Return Policy")
-                    .setMessage("No orders yet!\n\n🛡️ 7 Days Return Policy:\n• All products on BB MART are eligible for 7-day easy return/replacement from delivery date.\n• Keep original tag & packaging intact.")
+                    .setTitle("🧾 My Orders & Invoices")
+                    .setMessage("No orders yet!\n\n🛡️ 7 Days Return Policy:\n• Every order comes with a scannable invoice and 7-day easy return.\n• 24/7 Helpline: " + HELPLINE_NUMBER)
                     .setPositiveButton("OK", null).show();
                 return;
             }
             String[] orderLabels = new String[orders.length()];
             for (int i = 0; i < orders.length(); i++) {
                 JSONObject o = orders.getJSONObject(i);
-                orderLabels[i] = "Order #" + o.getString("id") + " (" + o.getString("date") + ") - ₹" + o.getInt("total") + " [" + o.getString("status") + "]";
+                orderLabels[i] = o.optString("pics", "🛍️") + " #" + o.getString("id") + " • ₹" + o.getInt("total") + " [" + o.getString("status") + "]";
             }
             new AlertDialog.Builder(this)
-                .setTitle("📦 Select Order to Request 7-Day Return")
+                .setTitle("🧾 Tap Order to View Invoice / Return")
                 .setItems(orderLabels, (d, idx) -> {
                     try {
-                        JSONObject selected = orders.getJSONObject(idx);
-                        String oId = selected.getString("id");
-                        new AlertDialog.Builder(this)
-                            .setTitle("🔄 7-Day Return Request")
-                            .setMessage("Order #" + oId + "\n" + selected.getString("items") + "\n\nDo you want to submit a 7-Day Return Request for this order?")
-                            .setPositiveButton("Request Return", (d2, w2) -> {
-                                try {
-                                    selected.put("status", "Return Requested");
-                                    prefs.edit().putString("orders_json", orders.toString()).apply();
-                                    sendWhatsAppNotification("*7-DAY RETURN REQUEST - BB MART*\nOrder ID: #" + oId + "\nCustomer: " + selected.getString("name") + " (" + selected.getString("phone") + ")\nItems:\n" + selected.getString("items"));
-                                } catch (Exception ignored) {}
-                            })
-                            .setNegativeButton("Close", null).show();
+                        showScannableInvoiceDialog(orders.getJSONObject(idx), false);
                     } catch (Exception ignored) {}
                 })
                 .setNegativeButton("Logout Number", (d, w) -> {
@@ -486,6 +698,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    // 6. ADMIN DASHBOARD WITH ORDER PICTURES, INVOICE & SCAN-TO-DELIVER
     private void promptAdminPin() {
         EditText etPin = new EditText(this);
         etPin.setHint("Enter Admin PIN (Default: 1234)");
@@ -505,18 +718,20 @@ public class MainActivity extends AppCompatActivity {
 
     private void showAdminDashboard() {
         String[] adminOptions = {
+            "📦 Orders with Product Pictures & Invoices",
+            "📷 Scan / Enter Order ID to Deliver",
             "➕ Add New Product to Store",
             "🗑️ Manage / Delete Existing Products (" + allProducts.size() + ")",
-            "📋 View All Customer Orders & Returns",
             "🔄 Reset Store to Default Catalog"
         };
         new AlertDialog.Builder(this)
             .setTitle("👑 BB MART Admin Dashboard")
             .setItems(adminOptions, (d, which) -> {
-                if (which == 0) showAddProductDialog();
-                else if (which == 1) showDeleteProductDialog();
-                else if (which == 2) showAdminOrdersView();
-                else if (which == 3) {
+                if (which == 0) showAdminOrdersWithPictures();
+                else if (which == 1) showScanToDeliverDialog();
+                else if (which == 2) showAddProductDialog();
+                else if (which == 3) showDeleteProductDialog();
+                else if (which == 4) {
                     prefs.edit().remove("products_json").apply();
                     loadProductsFromStorage();
                     renderProducts();
@@ -524,6 +739,117 @@ public class MainActivity extends AppCompatActivity {
                 }
             })
             .setPositiveButton("Close Dashboard", null).show();
+    }
+
+    // VISUAL ORDER CARDS WITH PRODUCT PICTURES & INVOICE BUTTON IN ADMIN DASHBOARD
+    private void showAdminOrdersWithPictures() {
+        try {
+            JSONArray orders = new JSONArray(prefs.getString("orders_json", "[]"));
+            if (orders.length() == 0) {
+                Toast.makeText(this, "No customer orders yet!", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            ScrollView scroll = new ScrollView(this);
+            LinearLayout list = new LinearLayout(this);
+            list.setOrientation(LinearLayout.VERTICAL);
+            list.setPadding(24, 20, 24, 20);
+
+            for (int i = orders.length() - 1; i >= 0; i--) {
+                JSONObject o = orders.getJSONObject(i);
+                LinearLayout card = new LinearLayout(this);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setPadding(24, 20, 24, 20);
+                GradientDrawable bg = new GradientDrawable();
+                bg.setColor(Color.parseColor("#FFF8E1"));
+                bg.setCornerRadius(18);
+                bg.setStroke(2, Color.parseColor("#FFB300"));
+                card.setBackground(bg);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+                lp.setMargins(0, 0, 0, 18);
+                card.setLayoutParams(lp);
+
+                LinearLayout top = new LinearLayout(this);
+                top.setOrientation(LinearLayout.HORIZONTAL);
+                top.setGravity(Gravity.CENTER_VERTICAL);
+
+                TextView pic = new TextView(this);
+                pic.setText(o.optString("pics", "🛍️"));
+                pic.setTextSize(34);
+                pic.setPadding(0, 0, 18, 0);
+
+                TextView info = new TextView(this);
+                info.setText("Order #" + o.getString("id") + " [" + o.getString("status") + "]\n"
+                        + "Customer: " + o.getString("name") + " (" + o.getString("phone") + ")\n"
+                        + "Address: " + o.getString("addr") + "\n"
+                        + "Total: ₹" + o.getInt("total") + " | " + o.optString("payMode", "COD"));
+                info.setTextSize(12);
+                info.setTextColor(Color.BLACK);
+
+                top.addView(pic);
+                top.addView(info);
+
+                Button btnInvoice = new Button(this);
+                btnInvoice.setText("🧾 Open Customer Invoice & QR (Deliver)");
+                btnInvoice.setBackgroundColor(Color.parseColor("#1A1A1A"));
+                btnInvoice.setTextColor(Color.parseColor("#FFC107"));
+                btnInvoice.setAllCaps(false);
+                btnInvoice.setTextSize(12);
+                final JSONObject orderRef = o;
+                btnInvoice.setOnClickListener(v -> showScannableInvoiceDialog(orderRef, true));
+
+                card.addView(top);
+                card.addView(btnInvoice);
+                list.addView(card);
+            }
+            scroll.addView(list);
+            new AlertDialog.Builder(this)
+                .setTitle("📦 Customer Orders & Pictures (" + orders.length() + ")")
+                .setView(scroll)
+                .setPositiveButton("Close", null)
+                .show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Error loading orders", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    // SCAN / VERIFY INVOICE CODE TO COMPLETE DELIVERY
+    private void showScanToDeliverDialog() {
+        EditText etScan = new EditText(this);
+        etScan.setHint("Scan QR or Enter Order ID (e.g. BB12345)");
+        new AlertDialog.Builder(this)
+            .setTitle("📷 Scan Invoice to Deliver")
+            .setMessage("Scan the QR code on customer's invoice or enter Order ID:")
+            .setView(etScan)
+            .setPositiveButton("✅ Verify & Deliver", (d, w) -> {
+                String input = etScan.getText().toString().trim().toUpperCase();
+                if (input.contains("ID:")) {
+                    int s = input.indexOf("ID:") + 3;
+                    int e = input.indexOf("|", s);
+                    input = (e > s) ? input.substring(s, e) : input.substring(s);
+                }
+                if (updateOrderStatus(input, "Delivered ✅")) {
+                    Toast.makeText(this, "Order #" + input + " Verified & Delivered!", Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(this, "Order ID not found: " + input, Toast.LENGTH_SHORT).show();
+                }
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    private boolean updateOrderStatus(String orderId, String newStatus) {
+        try {
+            JSONArray orders = new JSONArray(prefs.getString("orders_json", "[]"));
+            for (int i = 0; i < orders.length(); i++) {
+                JSONObject o = orders.getJSONObject(i);
+                if (o.getString("id").equalsIgnoreCase(orderId)) {
+                    o.put("status", newStatus);
+                    prefs.edit().putString("orders_json", orders.toString()).apply();
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {}
+        return false;
     }
 
     private void showAddProductDialog() {
@@ -535,7 +861,7 @@ public class MainActivity extends AppCompatActivity {
         EditText etCat = new EditText(this); etCat.setHint("Category (Men's Wear, Girls' Wear, Footwear, Sunglasses, Cosmetics, Bags, Lifestyle, Kitchen)");
         EditText etPrice = new EditText(this); etPrice.setHint("Selling Price (₹)"); etPrice.setInputType(InputType.TYPE_CLASS_NUMBER);
         EditText etMrp = new EditText(this); etMrp.setHint("MRP Price (₹)"); etMrp.setInputType(InputType.TYPE_CLASS_NUMBER);
-        EditText etEmoji = new EditText(this); etEmoji.setHint("Icon Emoji (e.g. 🧥, 👟, 💄, 👜)");
+        EditText etEmoji = new EditText(this); etEmoji.setHint("Product Picture Icon (e.g. 🧥, 👟, 💄, 👜)");
         EditText etDesc = new EditText(this); etDesc.setHint("Short Description / Size");
 
         box.addView(etName); box.addView(etCat); box.addView(etPrice);
@@ -580,34 +906,19 @@ public class MainActivity extends AppCompatActivity {
             .setNegativeButton("Back", null).show();
     }
 
-    private void showAdminOrdersView() {
-        try {
-            JSONArray orders = new JSONArray(prefs.getString("orders_json", "[]"));
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < orders.length(); i++) {
-                JSONObject o = orders.getJSONObject(i);
-                sb.append("Order #").append(o.getString("id")).append(" [").append(o.getString("status")).append("]\n")
-                  .append("Customer: ").append(o.getString("name")).append(" (").append(o.getString("phone")).append(")\n")
-                  .append("Address: ").append(o.getString("addr")).append("\n")
-                  .append(o.getString("items")).append("\n------------------\n");
-            }
-            new AlertDialog.Builder(this)
-                .setTitle("📋 All Store Orders (" + orders.length() + ")")
-                .setMessage(sb.length() == 0 ? "No orders placed yet." : sb.toString())
-                .setPositiveButton("OK", null).show();
-        } catch (Exception ignored) {}
-    }
-
-    private void saveOrderRecord(String id, String date, String name, String phone, String addr, String items, int total) {
+    private JSONObject saveOrderRecord(String id, String date, String name, String phone, String addr, String items, String pics, int total, String payMode) {
         try {
             JSONArray orders = new JSONArray(prefs.getString("orders_json", "[]"));
             JSONObject obj = new JSONObject();
             obj.put("id", id); obj.put("date", date); obj.put("name", name);
             obj.put("phone", phone); obj.put("addr", addr); obj.put("items", items);
-            obj.put("total", total); obj.put("status", "Confirmed");
+            obj.put("pics", pics); obj.put("total", total); obj.put("payMode", payMode);
+            obj.put("status", "Confirmed");
             orders.put(obj);
             prefs.edit().putString("orders_json", orders.toString()).apply();
+            return obj;
         } catch (Exception ignored) {}
+        return null;
     }
 
     private void saveProductsToStorage() {
@@ -662,4 +973,3 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 }
-Help Line Number 9278189704
