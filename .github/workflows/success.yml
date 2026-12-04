@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -123,9 +126,14 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Show SHA1 & Build APK + AAB
+      - name: Save SHA1 File & Build APK + AAB
         run: |
-          gradle --no-daemon :app:signingReport
+          gradle --no-daemon :app:signingReport | grep -E "SHA1:|SHA-256:" > SHA1_CODE.txt || true
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add SHA1_CODE.txt
+          git commit -m "Save SHA1 Code" || true
+          git push || true
           gradle --no-daemon :app:assembleDebug :app:bundleRelease
 
       - name: Upload APK & PlayStore AAB
