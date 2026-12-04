@@ -20,7 +20,7 @@ jobs:
           mkdir -p app/src/main/java/com/biggboss/mart
           cp -r .github/workflows/main.ymlapp/src/main/java/* app/src/main/java/ || true
           python3 -c '
-          ns = "http://" + "android.com" + "/apk/res/android"
+          ns = "http://schemas." + "android.com" + "/apk/res/android"
           xml = f"""<?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="{ns}">
               <uses-permission android:name="android.permission.INTERNET" />
