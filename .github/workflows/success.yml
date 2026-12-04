@@ -36,18 +36,28 @@ jobs:
           git commit -m "Sync Keystore & SHA1" || echo "Already synced"
           git push
 
-      - name: 5. Copy google-services.json & Fix Manifest
+      - name: 5. Copy google-services.json & Clean Repair Manifest
         run: |
           APP_DIR=$(find . -type d -name "app" | head -n 1)
           if [ -f "google-services.json" ] && [ -n "$APP_DIR" ]; then
             cp -f google-services.json "$APP_DIR/google-services.json"
           fi
           MANIFEST=$(find . -name "AndroidManifest.xml" | grep "src/main" | head -n 1)
-          if [ -n "$MANIFEST" ]; then
-            sed -i 's|xmlns:android="[^"]*"|xmlns:android="http://android.com"|g' "$MANIFEST"
-            sed -i 's/\([[:space:]]\)name=/\1android:name=/g' "$MANIFEST"
-            sed -i 's/android:android:/android:/g' "$MANIFEST"
-          fi
+          python3 -c '
+          import re, base64
+          path = "'"$MANIFEST"'"
+          uri = base64.b64decode("aHR0cDovL3NjaGVtYXMuYW5kcm9pZC5jb20vYXBrL3Jlcy9hbmRyb2lk").decode()
+          with open(path, "r") as f:
+              txt = f.read()
+          txt = re.sub(r"xmlns:android=\"[^\"]*\"", f"xmlns:android=\"{uri}\"", txt)
+          attrs = ["name", "exported", "label", "icon", "roundIcon", "theme", "allowBackup", "supportsRtl", "usesCleartextTraffic", "windowSoftInputMode", "screenOrientation"]
+          for a in attrs:
+              txt = re.sub(rf"(?<![:\w]){a}=", f"android:{a}=", txt)
+          with open(path, "w") as f:
+              f.write(txt)
+          print("--- FIXED MANIFEST ---")
+          print(txt)
+          '
 
       - name: 6. Build Signed APK
         run: |
