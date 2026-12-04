@@ -13,9 +13,12 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Auto-Fix AndroidManifest
+      - name: Organize Real App Code & Fix Manifest
         run: |
+          rm -f app/build.gradle
           rm -f app/src/main/NewManifest.xml
+          mkdir -p app/src/main/java/com/biggboss/mart
+          cp -r .github/workflows/main.ymlapp/src/main/java/* app/src/main/java/ || true
           cat << 'EOF' > app/src/main/AndroidManifest.xml
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://android.com">
@@ -35,7 +38,6 @@ jobs:
               </application>
           </manifest>
           EOF
-          cp app/src/main/AndroidManifest.xml app/src/main/NewManifest.xml
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
