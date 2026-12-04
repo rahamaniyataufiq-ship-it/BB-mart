@@ -128,11 +128,11 @@ jobs:
 
       - name: Save SHA1 File & Build APK + AAB
         run: |
-          gradle --no-daemon :app:signingReport | grep -E "SHA1:|SHA-256:" > SHA1_CODE.txt || true
+          gradle --no-daemon :app:signingReport > SHA1_CODE.txt || true
           git config user.name "github-actions"
           git config user.email "actions@github.com"
           git add SHA1_CODE.txt
-          git commit -m "Save SHA1 Code" || true
+          git commit -m "Save Full SHA1 Report" || true
           git push || true
           gradle --no-daemon :app:assembleDebug :app:bundleRelease
 
