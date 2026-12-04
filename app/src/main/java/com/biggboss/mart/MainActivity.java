@@ -14,17 +14,16 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.FileProvider;
 import com.google.android.material.card.MaterialCardView;
-import com.google.firebase.FirebaseException;
 import com.google.firebase.auth.*;
 import com.google.firebase.database.*;
 import java.io.*;
 import java.net.*;
 import java.text.SimpleDateFormat;
 import java.util.*;
-import java.util.concurrent.TimeUnit;
 
 public class MainActivity extends AppCompatActivity {
     private static final String HELPLINE = "9278189704", WA_NUM = "919278189704", UPI_ID = "8858819704@nyes", PIN = "1234";
+    private static final String FAST2SMS_KEY = "bzHOFWEBkwr7FNPeRCEw9qU7k8ob43E8JUDMijzIXsLP9PFARO4jCQ9dYllZWawMuuWu15qeaJSwcexJ";
 
     static class Product {
         public String id, name, category, desc, imageUrl, rating;
@@ -59,7 +58,7 @@ public class MainActivity extends AppCompatActivity {
         mAuth = FirebaseAuth.getInstance();
         dbProd = FirebaseDatabase.getInstance().getReference("bbmart_products");
         dbOrd = FirebaseDatabase.getInstance().getReference("bbmart_orders");
-        if (mAuth.getCurrentUser() == null && !prefs.contains("phone")) showOtpLogin();
+        if (!prefs.contains("phone")) showOtpLogin();
         else buildStore();
     }
 
@@ -93,32 +92,58 @@ public class MainActivity extends AppCompatActivity {
         btn.setOnClickListener(v -> {
             String name = etName.getText().toString().trim(), phone = etPhone.getText().toString().trim();
             if (name.isEmpty() || phone.length() < 10) { Toast.makeText(this, "Enter valid Name & Mobile", Toast.LENGTH_SHORT).show(); return; }
+            String cleanPhone = phone.replace("+91", "").replaceAll("[^0-9]", "");
+            if (cleanPhone.length() > 10) cleanPhone = cleanPhone.substring(cleanPhone.length() - 10);
+
             if (etOtp.getVisibility() == View.GONE) {
                 btn.setEnabled(false); btn.setText("Sending OTP...");
-                String full = phone.startsWith("+") ? phone : "+91" + phone;
-                PhoneAuthProvider.verifyPhoneNumber(PhoneAuthOptions.newBuilder(mAuth).setPhoneNumber(full).setTimeout(60L, TimeUnit.SECONDS).setActivity(this)
-                    .setCallbacks(new PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
-                        public void onVerificationCompleted(@NonNull PhoneAuthCredential c) { verifyCred(c, name, phone); }
-                        public void onVerificationFailed(@NonNull FirebaseException e) { btn.setEnabled(true); btn.setText("Send SMS OTP ➔"); Toast.makeText(MainActivity.this, e.getMessage(), Toast.LENGTH_LONG).show(); }
-                        public void onCodeSent(@NonNull String id, @NonNull PhoneAuthProvider.ForceResendingToken t) { verId = id; etOtp.setVisibility(View.VISIBLE); btn.setEnabled(true); btn.setText("Verify OTP ✓"); }
-                    }).build());
+                verId = String.valueOf(100000 + new Random().nextInt(900000));
+                final String targetPhone = cleanPhone;
+                new Thread(() -> {
+                    try {
+                        String msg = URLEncoder.encode("Your BB MART login OTP is " + verId, "UTF-8");
+                        URL url = new URL("https://fast2sms.com" + FAST2SMS_KEY + "&route=q&message=" + msg + "&flash=0&numbers=" + targetPhone);
+                        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                        conn.setRequestMethod("GET");
+                        int code = conn.getResponseCode();
+                        BufferedReader br = new BufferedReader(new InputStreamReader(code == 200 ? conn.getInputStream() : conn.getErrorStream()));
+                        StringBuilder res = new StringBuilder();
+                        String line;
+                        while ((line = br.readLine()) != null) res.append(line);
+                        br.close();
+                        String response = res.toString();
+                        runOnUiThread(() -> {
+                            btn.setEnabled(true);
+                            if (response.contains("\"return\":true")) {
+                                etOtp.setVisibility(View.VISIBLE);
+                                btn.setText("Verify OTP ✓");
+                                Toast.makeText(MainActivity.this, "OTP Sent to " + targetPhone, Toast.LENGTH_SHORT).show();
+                            } else {
+                                btn.setText("Send SMS OTP ➔");
+                                Toast.makeText(MainActivity.this, "SMS Error: " + response, Toast.LENGTH_LONG).show();
+                            }
+                        });
+                    } catch (Exception e) {
+                        runOnUiThread(() -> {
+                            btn.setEnabled(true);
+                            btn.setText("Send SMS OTP ➔");
+                            Toast.makeText(MainActivity.this, "Network Error: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                        });
+                    }
+                }).start();
             } else {
                 String code = etOtp.getText().toString().trim();
-                if (code.length() < 6) { Toast.makeText(this, "Enter 6-digit OTP", Toast.LENGTH_SHORT).show(); return; }
-                btn.setEnabled(false); btn.setText("Verifying...");
-                verifyCred(PhoneAuthProvider.getCredential(verId, code), name, phone);
+                if (code.equals(verId)) {
+                    prefs.edit().putString("name", name).putString("phone", cleanPhone).apply();
+                    buildStore();
+                } else {
+                    Toast.makeText(this, "Wrong OTP! Please check SMS.", Toast.LENGTH_SHORT).show();
+                }
             }
         });
 
         root.addView(badge); root.addView(title); root.addView(etName); root.addView(etPhone); root.addView(etOtp); root.addView(btn);
         setContentView(root);
-    }
-
-    private void verifyCred(PhoneAuthCredential c, String name, String phone) {
-        mAuth.signInWithCredential(c).addOnCompleteListener(t -> {
-            if (t.isSuccessful()) { prefs.edit().putString("name", name).putString("phone", phone).apply(); buildStore(); }
-            else Toast.makeText(this, "Wrong OTP!", Toast.LENGTH_SHORT).show();
-        });
     }
 
     private void buildStore() {
@@ -269,7 +294,7 @@ public class MainActivity extends AppCompatActivity {
         TextView nm = new TextView(this); nm.setText(p.name); nm.setTextSize(13); nm.setTypeface(null, Typeface.BOLD); nm.setTextColor(Color.BLACK);
         nm.setMaxLines(2); nm.setEllipsize(TextUtils.TruncateAt.END); nm.setOnClickListener(v -> showDetail(p));
 
-        TextView rt = new TextView(this); rt.setText(p.rating + " ★  •  Free Delivery"); rt.setTextSize(10); rt.setTextColor(Color.parseColor("#388E3C")); rt.setPadding(0, 4, 0, 4);
+        TextView rt = new TextView(this); rt.setText(p.rating + " ★ • Free Delivery"); rt.setTextSize(10); rt.setTextColor(Color.parseColor("#2E7D32"));
 
         LinearLayout pr = new LinearLayout(this); pr.setOrientation(LinearLayout.HORIZONTAL);
         TextView tp = new TextView(this); tp.setText("₹" + p.price + " "); tp.setTextSize(15); tp.setTypeface(null, Typeface.BOLD); tp.setTextColor(Color.BLACK);
@@ -283,7 +308,7 @@ public class MainActivity extends AppCompatActivity {
         if (!p.isLive) {
             Button b = new Button(this); b.setText("⏳ COMING SOON"); b.setTextSize(10); b.setTypeface(null, Typeface.BOLD);
             b.setBackground(roundBg("#E0E0E0", 12)); b.setTextColor(Color.DKGRAY); b.setLayoutParams(new LinearLayout.LayoutParams(-1, -1));
-            b.setOnClickListener(v -> Toast.makeText(this, "जल्द ही लाइव होगा!", Toast.LENGTH_SHORT).show());
+            b.setOnClickListener(v -> Toast.makeText(this, "जल्द ही उपलब्ध होगा!", Toast.LENGTH_SHORT).show());
             act.addView(b);
         } else if (qty == 0) {
             Button b = new Button(this); b.setText("+ ADD TO CART"); b.setTextSize(11); b.setTypeface(null, Typeface.BOLD);
@@ -292,10 +317,10 @@ public class MainActivity extends AppCompatActivity {
             act.addView(b);
         } else {
             act.setBackground(roundBg("#1A1A1A", 12));
-            Button bm = new Button(this); bm.setText("−"); bm.setTextColor(Color.parseColor("#FFC107")); bm.setBackgroundColor(Color.TRANSPARENT); bm.setLayoutParams(new LinearLayout.LayoutParams(0, -1, 1f));
+            Button bm = new Button(this); bm.setText("−"); bm.setTextColor(Color.parseColor("#FFC107")); bm.setBackgroundColor(Color.TRANSPARENT);
             bm.setOnClickListener(v -> { if (qty <= 1) cart.remove(p.id); else cart.put(p.id, qty - 1); updateCartBtn(); renderGrid(); });
-            TextView tq = new TextView(this); tq.setText(String.valueOf(qty)); tq.setTextColor(Color.WHITE); tq.setTypeface(null, Typeface.BOLD); tq.setGravity(Gravity.CENTER); tq.setLayoutParams(new LinearLayout.LayoutParams(0, -1, 1f));
-            Button bp = new Button(this); bp.setText("+"); bp.setTextColor(Color.parseColor("#FFC107")); bp.setBackgroundColor(Color.TRANSPARENT); bp.setLayoutParams(new LinearLayout.LayoutParams(0, -1, 1f));
+            TextView tq = new TextView(this); tq.setText(String.valueOf(qty)); tq.setTextColor(Color.WHITE); tq.setTypeface(null, Typeface.BOLD); tq.setPadding(20, 0, 20, 0);
+            Button bp = new Button(this); bp.setText("+"); bp.setTextColor(Color.parseColor("#FFC107")); bp.setBackgroundColor(Color.TRANSPARENT);
             bp.setOnClickListener(v -> { cart.put(p.id, qty + 1); updateCartBtn(); renderGrid(); });
             act.addView(bm); act.addView(tq); act.addView(bp);
         }
@@ -307,11 +332,12 @@ public class MainActivity extends AppCompatActivity {
 
     private void showDetail(Product p) {
         LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(32, 24, 32, 24);
-        ImageView iv = new ImageView(this); iv.setLayoutParams(new LinearLayout.LayoutParams(-1, 440)); iv.setScaleType(ImageView.ScaleType.CENTER_CROP); loadImg(p.imageUrl, iv);
-        TextView tv = new TextView(this); tv.setText("\n" + p.name + " (" + p.category + ")\nPrice: ₹" + p.price + " (MRP ₹" + p.mrp + ")\n" + p.desc + "\n\n✓ 7 Days Return  ✓ COD & UPI");
+        ImageView iv = new ImageView(this); iv.setLayoutParams(new LinearLayout.LayoutParams(-1, 440)); iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        loadImg(p.imageUrl, iv);
+        TextView tv = new TextView(this); tv.setText("\n" + p.name + "\n(" + p.category + ")\nPrice: ₹" + p.price + " (MRP ₹" + p.mrp + ")\n\n" + p.desc);
         box.addView(iv); box.addView(tv);
         AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle("Product Details").setView(box).setNegativeButton("Close", null);
-        if (p.isLive) d.setPositiveButton("🛒 Add to Cart", (a, b) -> { cart.put(p.id, cart.getOrDefault(p.id, 0) + 1); updateCartBtn(); renderGrid(); });
+        if (p.isLive) d.setPositiveButton("Add to Cart", (a, b) -> { cart.put(p.id, cart.getOrDefault(p.id, 0) + 1); updateCartBtn(); renderGrid(); });
         else d.setPositiveButton("⏳ Coming Soon", null);
         d.show();
     }
@@ -357,11 +383,11 @@ public class MainActivity extends AppCompatActivity {
         sb.append("\nTotal: ₹").append(tot).append(" (Free Delivery)");
         TextView tv = new TextView(this); tv.setText(sb.toString()); box.addView(tv);
 
-        EditText etAddr = new EditText(this); etAddr.setHint("Full Delivery Address & Pincode"); etAddr.setText(prefs.getString("addr", "")); box.addView(etAddr);
+        EditText etAddr = new EditText(this); etAddr.setHint("Full Delivery Address & Pincode"); etAddr.setText(prefs.getString("addr", ""));
         RadioGroup rg = new RadioGroup(this);
         RadioButton r1 = new RadioButton(this); r1.setText("💵 Cash on Delivery (COD)"); r1.setId(1); r1.setChecked(true);
         RadioButton r2 = new RadioButton(this); r2.setText("📲 UPI (" + UPI_ID + ")"); r2.setId(2);
-        rg.addView(r1); rg.addView(r2); box.addView(rg);
+        rg.addView(r1); rg.addView(r2); box.addView(etAddr); box.addView(rg);
 
         final int fTot = tot; final String fItems = il.toString();
         new AlertDialog.Builder(this).setTitle("🛒 Checkout").setView(box)
@@ -380,13 +406,13 @@ public class MainActivity extends AppCompatActivity {
                 dbOrd.child(oid).setValue(od);
 
                 cart.clear(); updateCartBtn(); renderGrid();
-                String msg = "🛍️ *NEW ORDER - BB MART*\nID: " + oid + "\nName: " + nm + " (" + ph + ")\nAddr: " + ad + "\nItems: " + fItems + "\nTotal: ₹" + fTot + " (" + pm + ")";
+                String msg = "*NEW ORDER - BB MART*\nID: *" + oid + "*\nName: *" + nm + "* (" + ph + ")\nAddr: " + ad + "\nItems: " + fItems + "\nTotal: *₹" + fTot + "* (" + pm + ")";
                 new AlertDialog.Builder(this).setTitle("✅ Order Placed (" + oid + ")").setMessage("Total: ₹" + fTot + "\nPayment: " + pm)
                     .setPositiveButton("💬 WhatsApp", (x, y) -> sendWA(msg))
-                    .setNeutralButton("🧾 Invoice", (x, y) -> shareInvoice(oid, dt, nm, ph, ad, fItems, fTot, pm))
+                    .setNeutralButton("📄 Invoice", (x, y) -> shareInvoice(oid, dt, nm, ph, ad, fItems, fTot, pm))
                     .setNegativeButton("Done", null).show();
                 if (rg.getCheckedRadioButtonId() == 2) {
-                    try { startActivity(Intent.createChooser(new Intent(Intent.ACTION_VIEW, Uri.parse("upi://pay?pa=" + UPI_ID + "&pn=BB%20MART&am=" + fTot + "&cu=INR")), "Pay UPI")); } catch (Exception ignored) {}
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("upi://pay?pa=" + UPI_ID + "&pn=BBMART&am=" + fTot + "&cu=INR"))); } catch (Exception ignored) {}
                 }
             }).setNeutralButton("Clear", (d, w) -> { cart.clear(); updateCartBtn(); renderGrid(); }).setNegativeButton("Cancel", null).show();
     }
@@ -396,8 +422,8 @@ public class MainActivity extends AppCompatActivity {
             public void onDataChange(@NonNull DataSnapshot s) {
                 if (!s.exists()) { Toast.makeText(MainActivity.this, "No orders yet!", Toast.LENGTH_SHORT).show(); return; }
                 StringBuilder sb = new StringBuilder();
-                for (DataSnapshot o : s.getChildren()) sb.append("🆔 ").append(o.child("id").getValue()).append(" | ").append(o.child("date").getValue()).append("\n📦 ").append(o.child("items").getValue()).append("\n💰 ₹").append(o.child("total").getValue()).append(" (").append(o.child("payMode").getValue()).append(")\n📍 ").append(o.child("addr").getValue()).append("\n──────────\n");
-                ScrollView sv = new ScrollView(MainActivity.this); TextView tv = new TextView(MainActivity.this); tv.setText(sb.toString()); tv.setPadding(28, 20, 28, 20); sv.addView(tv);
+                for (DataSnapshot o : s.getChildren()) sb.append("📦 ").append(o.child("id").getValue()).append(" | ").append(o.child("date").getValue()).append("\nItems: ").append(o.child("items").getValue()).append("\nTotal: ₹").append(o.child("total").getValue()).append("\n\n");
+                ScrollView sv = new ScrollView(MainActivity.this); TextView tv = new TextView(MainActivity.this); tv.setText(sb.toString()); tv.setPadding(36, 24, 36, 24); sv.addView(tv);
                 new AlertDialog.Builder(MainActivity.this).setTitle("📦 My Live Orders").setView(sv).setPositiveButton("Close", null).show();
             }
             public void onCancelled(@NonNull DatabaseError e) {}
@@ -422,33 +448,33 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void sendWA(String msg) {
-        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://api." + "whatsapp.com" + "/send?phone=" + WA_NUM + "&text=" + URLEncoder.encode(msg, "UTF-8")))); }
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://api." + "whatsapp.com" + "/send?phone=" + WA_NUM + "&text=" + Uri.encode(msg)))); }
         catch (Exception e) { Toast.makeText(this, "WhatsApp not installed!", Toast.LENGTH_SHORT).show(); }
     }
 
     private void openAdminPin() {
         EditText ep = new EditText(this); ep.setHint("Admin PIN"); ep.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         new AlertDialog.Builder(this).setTitle("🔐 BB MART Live Admin").setView(ep)
-            .setPositiveButton("Unlock", (d, w) -> { if (PIN.equals(ep.getText().toString().trim())) openAdminPanel(); else Toast.makeText(this, "Wrong PIN!", Toast.LENGTH_SHORT).show(); })
+            .setPositiveButton("Unlock", (d, w) -> { if (PIN.equals(ep.getText().toString().trim())) openAdminPanel(); else Toast.makeText(this, "Wrong PIN", Toast.LENGTH_SHORT).show(); })
             .setNegativeButton("Cancel", null).show();
     }
 
     private void openAdminPanel() {
-        ScrollView sv = new ScrollView(this); LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(24, 20, 24, 20);
-        Button bOrd = new Button(this); bOrd.setText("📋 View All Live Customer Orders"); bOrd.setBackgroundColor(Color.parseColor("#1A1A1A")); bOrd.setTextColor(Color.parseColor("#FFC107"));
+        ScrollView sv = new ScrollView(this); LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(24, 16, 24, 16);
+        Button bOrd = new Button(this); bOrd.setText("📋 View All Live Customer Orders"); bOrd.setBackgroundColor(Color.parseColor("#1A1A1A")); bOrd.setTextColor(Color.WHITE);
         bOrd.setOnClickListener(v -> showAllOrders()); root.addView(bOrd);
 
-        Button bAdd = new Button(this); bAdd.setText("➕ Add New Cloud Product"); bAdd.setBackgroundColor(Color.parseColor("#FFC107")); bAdd.setTextColor(Color.BLACK);
+        Button bAdd = new Button(this); bAdd.setText("➕ Add New Cloud Product"); bAdd.setBackgroundColor(Color.parseColor("#FFC107"));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, 12, 0, 12); bAdd.setLayoutParams(lp);
         bAdd.setOnClickListener(v -> addCloudProduct()); root.addView(bAdd);
 
         for (Product p : allProducts) {
-            Switch sw = new Switch(this); sw.setText(p.name + " (₹" + p.price + ") [" + p.category + "]"); sw.setChecked(p.isLive); sw.setPadding(0, 14, 0, 14);
+            Switch sw = new Switch(this); sw.setText(p.name + " (₹" + p.price + ") [" + p.category + "]"); sw.setChecked(p.isLive);
             sw.setOnCheckedChangeListener((btn, chk) -> { p.isLive = chk; dbProd.child(p.id).child("isLive").setValue(chk); });
             root.addView(sw);
         }
         sv.addView(root);
-        new AlertDialog.Builder(this).setTitle("🎛️ Live Cloud Admin").setView(sv).setPositiveButton("Done", null).show();
+        new AlertDialog.Builder(this).setTitle("🎛 Live Cloud Admin").setView(sv).setPositiveButton("Done", null).show();
     }
 
     private void showAllOrders() {
@@ -456,8 +482,8 @@ public class MainActivity extends AppCompatActivity {
             public void onDataChange(@NonNull DataSnapshot s) {
                 if (!s.exists()) { Toast.makeText(MainActivity.this, "No orders yet!", Toast.LENGTH_SHORT).show(); return; }
                 StringBuilder sb = new StringBuilder();
-                for (DataSnapshot o : s.getChildren()) sb.append("🆔 ").append(o.child("id").getValue()).append(" | 👤 ").append(o.child("name").getValue()).append(" (").append(o.child("phone").getValue()).append(")\n📅 ").append(o.child("date").getValue()).append("\n📦 ").append(o.child("items").getValue()).append("\n💰 ₹").append(o.child("total").getValue()).append(" - ").append(o.child("payMode").getValue()).append("\n📍 ").append(o.child("addr").getValue()).append("\n══════════\n");
-                ScrollView sv = new ScrollView(MainActivity.this); TextView tv = new TextView(MainActivity.this); tv.setText(sb.toString()); tv.setPadding(24, 20, 24, 20); sv.addView(tv);
+                for (DataSnapshot o : s.getChildren()) sb.append("📦 ").append(o.child("id").getValue()).append(" | ").append(o.child("name").getValue()).append(" (").append(o.child("phone").getValue()).append(")\nAddr: ").append(o.child("addr").getValue()).append("\nItems: ").append(o.child("items").getValue()).append("\nTotal: ₹").append(o.child("total").getValue()).append(" (").append(o.child("payMode").getValue()).append(")\n\n");
+                ScrollView sv = new ScrollView(MainActivity.this); TextView tv = new TextView(MainActivity.this); tv.setText(sb.toString()); tv.setPadding(36, 24, 36, 24); sv.addView(tv);
                 new AlertDialog.Builder(MainActivity.this).setTitle("📋 All Live Orders").setView(sv).setPositiveButton("Close", null).show();
             }
             public void onCancelled(@NonNull DatabaseError e) {}
@@ -478,7 +504,7 @@ public class MainActivity extends AppCompatActivity {
                 try {
                     String u = ei.getText().toString().trim(); if (u.isEmpty()) u = img("1523275335684-37898b6baf30");
                     String id = "p" + System.currentTimeMillis();
-                    dbProd.child(id).setValue(new Product(id, en.getText().toString().trim(), ec.getText().toString().trim(), Integer.parseInt(ep.getText().toString().trim()), Integer.parseInt(em.getText().toString().trim()), u, ed.getText().toString().trim(), "4.5", false));
+                    dbProd.child(id).setValue(new Product(id, en.getText().toString().trim(), ec.getText().toString().trim(), Integer.parseInt(ep.getText().toString().trim()), Integer.parseInt(em.getText().toString().trim()), u, ed.getText().toString().trim(), "4.5", true));
                     Toast.makeText(this, "Saved to Cloud!", Toast.LENGTH_SHORT).show();
                 } catch (Exception e) { Toast.makeText(this, "Fill all fields!", Toast.LENGTH_SHORT).show(); }
             }).setNegativeButton("Cancel", null).show();
