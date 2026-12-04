@@ -1,145 +1,46 @@
-name: Build BB MART Full and Final APK & AAB
+name: BB-Mart Full Setup & APK Build
 
 on:
-  push:
-    branches: [ main ]
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  build:
+  build-everything:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout code
+      - name: 1. Checkout Code
         uses: actions/checkout@v4
 
-      - name: Setup Logo, Manifest & Firebase Gradle
-        run: |
-          pip install pillow
-          cp -f google-services.json app/google-services.json || true
-          rm -f app/build.gradle
-          rm -f app/src/main/NewManifest.xml
-          rm -rf app/src/main/res/mipmap-anydpi-v26
-          mkdir -p app/src/main/res/xml
-          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do mkdir -p app/src/main/res/mipmap-$d; done
-
-          python3 -c '
-          from PIL import Image, ImageDraw, ImageFont
-          sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
-          for folder, sz in sizes.items():
-              img = Image.new("RGBA", (sz, sz), (255, 193, 7, 255))
-              draw = ImageDraw.Draw(img)
-              pad = int(sz * 0.12)
-              draw.rounded_rectangle([pad, pad, sz - pad, sz - pad], radius=int(sz * 0.22), fill=(26, 26, 26, 255))
-              try:
-                  fb = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", int(sz * 0.34))
-                  fs = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", int(sz * 0.14))
-              except:
-                  fb = ImageFont.load_default()
-                  fs = ImageFont.load_default()
-              draw.text((sz * 0.23, sz * 0.22), "BB", fill=(255, 193, 7, 255), font=fb)
-              draw.text((sz * 0.25, sz * 0.62), "MART", fill=(255, 255, 255, 255), font=fs)
-              img.save(f"app/src/main/res/mipmap-{folder}/ic_launcher.png")
-              img.save(f"app/src/main/res/mipmap-{folder}/ic_launcher_round.png")
-          '
-
-          cat << 'EOF' > app/src/main/res/xml/file_paths.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <paths>
-              <cache-path name="shared_invoices" path="." />
-              <files-path name="files" path="." />
-          </paths>
-          EOF
-
-          python3 -c '
-          ns = "http://schemas." + "android.com" + "/apk/res/android"
-          xml = f"""<?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="{ns}">
-              <uses-permission android:name="android.permission.INTERNET" />
-              <application android:allowBackup="true" android:usesCleartextTraffic="true" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:label="BB MART" android:theme="@style/Theme.MaterialComponents.Light.NoActionBar">
-                  <activity android:name=".MainActivity" android:exported="true">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
-                      </intent-filter>
-                  </activity>
-                  <provider android:name="androidx.core.content.FileProvider" android:authorities="com.biggboss.mart.fileprovider" android:exported="false" android:grantUriPermissions="true">
-                      <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
-                  </provider>
-              </application>
-          </manifest>"""
-          open("app/src/main/AndroidManifest.xml", "w").write(xml)
-          '
-
-          cat << 'EOF' > build.gradle.kts
-          plugins {
-              id("com.android.application") version "8.2.2" apply false
-              id("com.google.gms.google-services") version "4.4.1" apply false
-          }
-          EOF
-
-          cat << 'EOF' > app/build.gradle.kts
-          plugins {
-              id("com.android.application")
-              id("com.google.gms.google-services")
-          }
-          android {
-              namespace = "com.biggboss.mart"
-              compileSdk = 34
-              defaultConfig {
-                  applicationId = "com.biggboss.mart"
-                  minSdk = 24
-                  targetSdk = 34
-                  versionCode = 2
-                  versionName = "2.0"
-              }
-              buildTypes {
-                  release {
-                      isMinifyEnabled = false
-                  }
-              }
-              compileOptions {
-                  sourceCompatibility = JavaVersion.VERSION_17
-                  targetCompatibility = JavaVersion.VERSION_17
-              }
-          }
-          dependencies {
-              implementation("androidx.appcompat:appcompat:1.6.1")
-              implementation("com.google.android.material:material:1.11.0")
-              implementation(platform("com.google.firebase:firebase-bom:32.7.4"))
-              implementation("com.google.firebase:firebase-auth")
-              implementation("com.google.firebase:firebase-database")
-          }
-          EOF
-
-      - name: Set up JDK 17
+      - name: 2. Setup Java 17
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
           distribution: 'temurin'
+          java-version: '17'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-
-      - name: Save SHA1 File & Build APK + AAB
+      - name: 3. Create Permanent Keystore & SHA1 (Only Once)
         run: |
-          gradle --no-daemon :app:signingReport > SHA1_CODE.txt || true
-          git config user.name "github-actions"
-          git config user.email "actions@github.com"
-          git add SHA1_CODE.txt
-          git commit -m "Save Full SHA1 Report" || true
-          git push || true
-          gradle --no-daemon :app:assembleDebug :app:bundleRelease
+          if [ ! -f "bb-mart-key.jks" ]; then
+            keytool -genkey -v -keystore bb-mart-key.jks -storepass bbmart123 -alias bbmart -keypass bbmart123 -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=BBMart,O=BBMart,C=IN"
+          fi
+          keytool -list -v -keystore bb-mart-key.jks -storepass bbmart123 -alias bbmart > SHA1_CODE.txt
 
-      - name: Upload APK & PlayStore AAB
+      - name: 4. Save Keystore & SHA1 to GitHub
+        run: |
+          git config --global user.name "actions-user"
+          git config --global user.email "actions@github.com"
+          git add bb-mart-key.jks SHA1_CODE.txt
+          git commit -m "Saved Permanent Keystore & SHA1" || echo "Already up to date"
+          git push
+
+      - name: 5. Build Signed Release APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease -Pandroid.injected.signing.store.file=$(pwd)/bb-mart-key.jks -Pandroid.injected.signing.store.password=bbmart123 -Pandroid.injected.signing.key.alias=bbmart -Pandroid.injected.signing.key.password=bbmart123
+
+      - name: 6. Upload Final Signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: BB-mart-APK-and-PlayStore-AAB
-          path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/bundle/release/app-release.aab
+          name: BB-Mart-Signed-APK
+          path: app/build/outputs/apk/release/*.apk
