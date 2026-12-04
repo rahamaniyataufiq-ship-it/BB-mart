@@ -13,7 +13,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Flipkart Style Store & Manifest
+      - name: Setup Showcase Store With Order Control
         run: |
           rm -f app/build.gradle
           rm -f app/src/main/NewManifest.xml
@@ -106,10 +106,12 @@ jobs:
               static class Product {
                   String id, name, category, desc, imageUrl, rating;
                   int price, mrp;
-                  Product(String id, String name, String category, int price, int mrp, String imageUrl, String desc, String rating) {
+                  boolean isLive;
+                  Product(String id, String name, String category, int price, int mrp, String imageUrl, String desc, String rating, boolean isLive) {
                       this.id = id; this.name = name; this.category = category;
                       this.price = price; this.mrp = mrp;
                       this.imageUrl = imageUrl; this.desc = desc; this.rating = rating;
+                      this.isLive = isLive;
                   }
               }
 
@@ -119,15 +121,21 @@ jobs:
               private String selectedCategory = "All";
               private String searchQuery = "";
               private LinearLayout productContainer;
+              private LinearLayout dealsRow;
+              private TextView tvSectionTitle;
               private Button btnViewCart;
               private SharedPreferences prefs;
               private int logoTapCount = 0;
+
+              private static String imgHost() {
+                  return "https://images." + "unsplash.com" + "/photo-";
+              }
 
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
                   getWindow().setStatusBarColor(Color.parseColor("#FFB300"));
-                  prefs = getSharedPreferences("BBMartPrefsV2", MODE_PRIVATE);
+                  prefs = getSharedPreferences("BBMartPrefsV6", MODE_PRIVATE);
 
                   loadProductsFromStorage();
 
@@ -157,7 +165,7 @@ jobs:
                   badge.setBackground(bg);
 
                   TextView welcome = new TextView(this);
-                  welcome.setText("\nIndia's Trusted Online Store\nSign in to Continue");
+                  welcome.setText("\nWelcome to BB MART\nIndia's Own Shopping App");
                   welcome.setGravity(Gravity.CENTER);
                   welcome.setTextColor(Color.parseColor("#1A1A1A"));
                   welcome.setTextSize(19);
@@ -228,11 +236,14 @@ jobs:
                   root.setOrientation(LinearLayout.VERTICAL);
                   root.setBackgroundColor(Color.parseColor("#F1F3F6"));
 
-                  // Flipkart Style Header
                   LinearLayout header = new LinearLayout(this);
                   header.setOrientation(LinearLayout.VERTICAL);
-                  header.setBackgroundColor(Color.parseColor("#FFC107"));
-                  header.setPadding(24, 24, 24, 22);
+                  GradientDrawable headerGrad = new GradientDrawable(
+                      GradientDrawable.Orientation.TOP_BOTTOM,
+                      new int[]{Color.parseColor("#FFC107"), Color.parseColor("#FFD54F")}
+                  );
+                  header.setBackground(headerGrad);
+                  header.setPadding(24, 22, 24, 22);
 
                   LinearLayout topBar = new LinearLayout(this);
                   topBar.setOrientation(LinearLayout.HORIZONTAL);
@@ -268,7 +279,7 @@ jobs:
                   title.setTypeface(null, Typeface.BOLD);
 
                   TextView userBar = new TextView(this);
-                  userBar.setText("Deliver to " + custName + " • " + custPhone);
+                  userBar.setText("📍 " + custName + " • " + custPhone);
                   userBar.setTextColor(Color.parseColor("#3E2723"));
                   userBar.setTextSize(11);
                   userBar.setTypeface(null, Typeface.BOLD);
@@ -277,15 +288,15 @@ jobs:
                   titleCol.addView(userBar);
 
                   Button btnHelp = new Button(this);
-                  btnHelp.setText("📞 Help");
+                  btnHelp.setText("📞 24/7");
                   btnHelp.setTextSize(11);
                   btnHelp.setAllCaps(false);
                   GradientDrawable helpBg = new GradientDrawable();
                   helpBg.setColor(Color.WHITE);
-                  helpBg.setCornerRadius(14);
+                  helpBg.setCornerRadius(20);
                   btnHelp.setBackground(helpBg);
                   btnHelp.setTextColor(Color.parseColor("#1A1A1A"));
-                  LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-2, 82);
+                  LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-2, 78);
                   hp.setMargins(0, 0, 10, 0);
                   btnHelp.setLayoutParams(hp);
                   btnHelp.setOnClickListener(v -> showHelplineDialog());
@@ -296,10 +307,10 @@ jobs:
                   btnOrders.setAllCaps(false);
                   GradientDrawable ordBg = new GradientDrawable();
                   ordBg.setColor(Color.parseColor("#1A1A1A"));
-                  ordBg.setCornerRadius(14);
+                  ordBg.setCornerRadius(20);
                   btnOrders.setBackground(ordBg);
                   btnOrders.setTextColor(Color.WHITE);
-                  btnOrders.setLayoutParams(new LinearLayout.LayoutParams(-2, 82));
+                  btnOrders.setLayoutParams(new LinearLayout.LayoutParams(-2, 78));
                   btnOrders.setOnClickListener(v -> showCustomerOrdersDialog());
 
                   topBar.addView(logoBadge);
@@ -308,15 +319,15 @@ jobs:
                   topBar.addView(btnOrders);
 
                   EditText searchBox = new EditText(this);
-                  searchBox.setHint("🔍 Search for Shirts, Kurtis, Shoes, Watches...");
+                  searchBox.setHint("🔍 Search Shirts, Kurtis, Shoes, Watches...");
                   searchBox.setHintTextColor(Color.GRAY);
                   searchBox.setTextColor(Color.BLACK);
                   searchBox.setTextSize(14);
                   GradientDrawable searchBg = new GradientDrawable();
                   searchBg.setColor(Color.WHITE);
-                  searchBg.setCornerRadius(16);
+                  searchBg.setCornerRadius(24);
                   searchBox.setBackground(searchBg);
-                  searchBox.setPadding(24, 18, 24, 18);
+                  searchBox.setPadding(28, 18, 28, 18);
                   LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
                   sp.setMargins(0, 16, 0, 0);
                   searchBox.setLayoutParams(sp);
@@ -325,84 +336,144 @@ jobs:
                   header.addView(searchBox);
                   root.addView(header);
 
-                  // Category Strip
-                  HorizontalScrollView catScroll = new HorizontalScrollView(this);
-                  catScroll.setHorizontalScrollBarEnabled(false);
-                  catScroll.setBackgroundColor(Color.WHITE);
-                  catScroll.setPadding(12, 14, 12, 14);
-
-                  LinearLayout catRow = new LinearLayout(this);
-                  String[] categories = {"All", "Men's Wear", "Girls' Wear", "Footwear", "Sunglasses", "Cosmetics", "Bags", "Lifestyle", "Kitchen"};
-                  for (String cat : categories) {
-                      Button b = new Button(this);
-                      b.setText(cat);
-                      b.setTextSize(12);
-                      b.setAllCaps(false);
-                      b.setTypeface(null, Typeface.BOLD);
-                      GradientDrawable catBg = new GradientDrawable();
-                      catBg.setColor(Color.parseColor("#FFF8E1"));
-                      catBg.setCornerRadius(32);
-                      catBg.setStroke(2, Color.parseColor("#FFC107"));
-                      b.setBackground(catBg);
-                      b.setTextColor(Color.parseColor("#1A1A1A"));
-                      LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, 80);
-                      bp.setMargins(8, 0, 8, 0);
-                      b.setLayoutParams(bp);
-                      b.setPadding(26, 0, 26, 0);
-                      b.setOnClickListener(v -> {
-                          selectedCategory = cat;
-                          renderProducts();
-                      });
-                      catRow.addView(b);
-                  }
-                  catScroll.addView(catRow);
-                  root.addView(catScroll);
-
                   ScrollView scroll = new ScrollView(this);
                   scroll.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1f));
 
-                  LinearLayout scrollBody = new LinearLayout(this);
-                  scrollBody.setOrientation(LinearLayout.VERTICAL);
+                  LinearLayout homeBody = new LinearLayout(this);
+                  homeBody.setOrientation(LinearLayout.VERTICAL);
 
-                  // Flipkart Style Promo Banner
-                  LinearLayout banner = new LinearLayout(this);
-                  banner.setOrientation(LinearLayout.VERTICAL);
-                  GradientDrawable bannerBg = new GradientDrawable(
-                      GradientDrawable.Orientation.LEFT_RIGHT,
-                      new int[]{Color.parseColor("#1A1A1A"), Color.parseColor("#3E2723")}
-                  );
-                  bannerBg.setCornerRadius(20);
-                  banner.setBackground(bannerBg);
-                  banner.setPadding(28, 24, 28, 24);
-                  LinearLayout.LayoutParams bnrLp = new LinearLayout.LayoutParams(-1, -2);
-                  bnrLp.setMargins(16, 16, 16, 8);
-                  banner.setLayoutParams(bnrLp);
+                  HorizontalScrollView catScroll = new HorizontalScrollView(this);
+                  catScroll.setHorizontalScrollBarEnabled(false);
+                  catScroll.setBackgroundColor(Color.WHITE);
+                  catScroll.setPadding(12, 18, 12, 18);
 
-                  TextView bTitle = new TextView(this);
-                  bTitle.setText("⚡ BB MART BIG SAVING DAYS");
-                  bTitle.setTextColor(Color.parseColor("#FFC107"));
-                  bTitle.setTextSize(16);
-                  bTitle.setTypeface(null, Typeface.BOLD);
+                  LinearLayout catRow = new LinearLayout(this);
+                  String[][] catItems = {
+                      {"All", "🏬"}, {"Men's Wear", "👔"}, {"Girls' Wear", "👗"},
+                      {"Footwear", "👟"}, {"Sunglasses", "🕶️"}, {"Cosmetics", "💄"},
+                      {"Bags", "🎒"}, {"Lifestyle", "⌚"}, {"Kitchen", "🍳"}
+                  };
+                  for (String[] item : catItems) {
+                      String catName = item[0];
+                      String catIcon = item[1];
 
-                  TextView bSub = new TextView(this);
-                  bSub.setText("Up to 60% OFF • Free Delivery • 7 Days Easy Return • COD & UPI");
-                  bSub.setTextColor(Color.WHITE);
-                  bSub.setTextSize(11);
-                  bSub.setPadding(0, 6, 0, 0);
+                      LinearLayout catCol = new LinearLayout(this);
+                      catCol.setOrientation(LinearLayout.VERTICAL);
+                      catCol.setGravity(Gravity.CENTER);
+                      catCol.setPadding(16, 4, 16, 4);
 
-                  banner.addView(bTitle);
-                  banner.addView(bSub);
-                  scrollBody.addView(banner);
+                      TextView circle = new TextView(this);
+                      circle.setText(catIcon);
+                      circle.setTextSize(24);
+                      circle.setGravity(Gravity.CENTER);
+                      circle.setLayoutParams(new LinearLayout.LayoutParams(116, 116));
+                      GradientDrawable cBg = new GradientDrawable();
+                      cBg.setShape(GradientDrawable.OVAL);
+                      cBg.setColor(Color.parseColor("#FFF8E1"));
+                      cBg.setStroke(3, Color.parseColor("#FFC107"));
+                      circle.setBackground(cBg);
+
+                      TextView cLabel = new TextView(this);
+                      cLabel.setText(catName);
+                      cLabel.setTextSize(11);
+                      cLabel.setTypeface(null, Typeface.BOLD);
+                      cLabel.setTextColor(Color.parseColor("#1A1A1A"));
+                      cLabel.setPadding(0, 8, 0, 0);
+
+                      catCol.addView(circle);
+                      catCol.addView(cLabel);
+                      catCol.setOnClickListener(v -> {
+                          selectedCategory = catName;
+                          tvSectionTitle.setText(catName.equals("All") ? "🔥 Trending Products For You" : "🛍️ " + catName + " Collection");
+                          renderProducts();
+                      });
+                      catRow.addView(catCol);
+                  }
+                  catScroll.addView(catRow);
+                  homeBody.addView(catScroll);
+
+                  HorizontalScrollView bannerScroll = new HorizontalScrollView(this);
+                  bannerScroll.setHorizontalScrollBarEnabled(false);
+                  bannerScroll.setPadding(10, 16, 10, 8);
+
+                  LinearLayout bannerRow = new LinearLayout(this);
+                  bannerRow.addView(createPromoBanner("⚡ BIG SAVING DAYS", "Flat 50% - 60% OFF on Fashion & Footwear", "SHOP NOW ➔", "#1A1A1A", "#3E2723", "#FFC107"));
+                  bannerRow.addView(createPromoBanner("🚚 FREE HOME DELIVERY", "Zero Delivery Charge + 7 Days Easy Return", "EXPLORE ➔", "#0D47A1", "#1976D2", "#FFFFFF"));
+                  bannerRow.addView(createPromoBanner("📲 INSTANT UPI & COD", "Pay Safely via UPI or Cash on Delivery", "ORDER NOW ➔", "#1B5E20", "#388E3C", "#FFEB3B"));
+                  bannerScroll.addView(bannerRow);
+                  homeBody.addView(bannerScroll);
+
+                  LinearLayout trustBar = new LinearLayout(this);
+                  trustBar.setOrientation(LinearLayout.HORIZONTAL);
+                  trustBar.setBackgroundColor(Color.WHITE);
+                  trustBar.setPadding(16, 14, 16, 14);
+                  LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(-1, -2);
+                  tLp.setMargins(16, 6, 16, 12);
+                  trustBar.setLayoutParams(tLp);
+
+                  String[] badges = {"🛡️ 100% Genuine", "🔄 7-Day Return", "💵 COD & UPI"};
+                  for (String b : badges) {
+                      TextView tvB = new TextView(this);
+                      tvB.setText(b);
+                      tvB.setTextSize(11);
+                      tvB.setTypeface(null, Typeface.BOLD);
+                      tvB.setTextColor(Color.parseColor("#2E7D32"));
+                      tvB.setGravity(Gravity.CENTER);
+                      tvB.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+                      trustBar.addView(tvB);
+                  }
+                  homeBody.addView(trustBar);
+
+                  LinearLayout dealsHeader = new LinearLayout(this);
+                  dealsHeader.setOrientation(LinearLayout.HORIZONTAL);
+                  dealsHeader.setPadding(20, 8, 20, 8);
+                  dealsHeader.setGravity(Gravity.CENTER_VERTICAL);
+
+                  TextView dealsTitle = new TextView(this);
+                  dealsTitle.setText("⚡ Deals of the Day");
+                  dealsTitle.setTextSize(16);
+                  dealsTitle.setTypeface(null, Typeface.BOLD);
+                  dealsTitle.setTextColor(Color.parseColor("#1A1A1A"));
+                  dealsTitle.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+
+                  TextView dealsTag = new TextView(this);
+                  dealsTag.setText("LIMITED OFFER");
+                  dealsTag.setTextSize(10);
+                  dealsTag.setTypeface(null, Typeface.BOLD);
+                  dealsTag.setTextColor(Color.WHITE);
+                  dealsTag.setPadding(12, 4, 12, 4);
+                  GradientDrawable tagBg = new GradientDrawable();
+                  tagBg.setColor(Color.parseColor("#D32F2F"));
+                  tagBg.setCornerRadius(10);
+                  dealsTag.setBackground(tagBg);
+
+                  dealsHeader.addView(dealsTitle);
+                  dealsHeader.addView(dealsTag);
+                  homeBody.addView(dealsHeader);
+
+                  HorizontalScrollView dealsScroll = new HorizontalScrollView(this);
+                  dealsScroll.setHorizontalScrollBarEnabled(false);
+                  dealsScroll.setPadding(12, 4, 12, 12);
+                  dealsRow = new LinearLayout(this);
+                  dealsScroll.addView(dealsRow);
+                  homeBody.addView(dealsScroll);
+
+                  tvSectionTitle = new TextView(this);
+                  tvSectionTitle.setText("🔥 Trending Products For You");
+                  tvSectionTitle.setTextSize(16);
+                  tvSectionTitle.setTypeface(null, Typeface.BOLD);
+                  tvSectionTitle.setTextColor(Color.parseColor("#1A1A1A"));
+                  tvSectionTitle.setPadding(20, 10, 20, 6);
+                  homeBody.addView(tvSectionTitle);
 
                   productContainer = new LinearLayout(this);
                   productContainer.setOrientation(LinearLayout.VERTICAL);
-                  productContainer.setPadding(12, 8, 12, 20);
-                  scrollBody.addView(productContainer);
+                  productContainer.setPadding(12, 4, 12, 24);
+                  homeBody.addView(productContainer);
 
-                  scroll.addView(scrollBody);
+                  scroll.addView(homeBody);
                   root.addView(scroll);
 
-                  // Bottom Cart Bar
                   btnViewCart = new Button(this);
                   btnViewCart.setText("🛒 VIEW CART (0 ITEMS)  •  ₹0");
                   btnViewCart.setBackgroundColor(Color.parseColor("#1A1A1A"));
@@ -423,19 +494,124 @@ jobs:
                   });
 
                   setContentView(root);
+                  renderDealsStrip();
                   renderProducts();
               }
 
+              private LinearLayout createPromoBanner(String title, String sub, String btnText, String c1, String c2, String accent) {
+                  LinearLayout card = new LinearLayout(this);
+                  card.setOrientation(LinearLayout.VERTICAL);
+                  GradientDrawable bg = new GradientDrawable(
+                      GradientDrawable.Orientation.LEFT_RIGHT,
+                      new int[]{Color.parseColor(c1), Color.parseColor(c2)}
+                  );
+                  bg.setCornerRadius(22);
+                  card.setBackground(bg);
+                  card.setPadding(30, 24, 30, 24);
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(680, -2);
+                  lp.setMargins(8, 0, 8, 0);
+                  card.setLayoutParams(lp);
+
+                  TextView tvT = new TextView(this);
+                  tvT.setText(title);
+                  tvT.setTextColor(Color.parseColor(accent));
+                  tvT.setTextSize(16);
+                  tvT.setTypeface(null, Typeface.BOLD);
+
+                  TextView tvS = new TextView(this);
+                  tvS.setText(sub);
+                  tvS.setTextColor(Color.WHITE);
+                  tvS.setTextSize(11);
+                  tvS.setPadding(0, 6, 0, 12);
+
+                  TextView tvBtn = new TextView(this);
+                  tvBtn.setText(btnText);
+                  tvBtn.setTextColor(Color.parseColor("#1A1A1A"));
+                  tvBtn.setTextSize(10);
+                  tvBtn.setTypeface(null, Typeface.BOLD);
+                  tvBtn.setPadding(16, 6, 16, 6);
+                  GradientDrawable bBg = new GradientDrawable();
+                  bBg.setColor(Color.parseColor("#FFC107"));
+                  bBg.setCornerRadius(12);
+                  tvBtn.setBackground(bBg);
+                  tvBtn.setLayoutParams(new LinearLayout.LayoutParams(-2, -2));
+
+                  card.addView(tvT);
+                  card.addView(tvS);
+                  card.addView(tvBtn);
+                  return card;
+              }
+
+              private void renderDealsStrip() {
+                  dealsRow.removeAllViews();
+                  int limit = Math.min(allProducts.size(), 6);
+                  for (int i = 0; i < limit; i++) {
+                      Product p = allProducts.get(i);
+                      MaterialCardView card = new MaterialCardView(this);
+                      card.setRadius(16);
+                      card.setCardElevation(3);
+                      card.setCardBackgroundColor(Color.WHITE);
+                      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(290, -2);
+                      lp.setMargins(8, 4, 8, 4);
+                      card.setLayoutParams(lp);
+
+                      LinearLayout col = new LinearLayout(this);
+                      col.setOrientation(LinearLayout.VERTICAL);
+
+                      ImageView img = new ImageView(this);
+                      img.setLayoutParams(new LinearLayout.LayoutParams(-1, 210));
+                      img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                      loadNetworkImage(p.imageUrl, img);
+
+                      LinearLayout info = new LinearLayout(this);
+                      info.setOrientation(LinearLayout.VERTICAL);
+                      info.setPadding(12, 10, 12, 12);
+
+                      TextView name = new TextView(this);
+                      name.setText(p.name);
+                      name.setTextSize(12);
+                      name.setTypeface(null, Typeface.BOLD);
+                      name.setTextColor(Color.parseColor("#1A1A1A"));
+                      name.setMaxLines(1);
+                      name.setEllipsize(TextUtils.TruncateAt.END);
+
+                      TextView price = new TextView(this);
+                      price.setText("₹" + p.price + "  (Save ₹" + (p.mrp - p.price) + ")");
+                      price.setTextSize(11);
+                      price.setTypeface(null, Typeface.BOLD);
+                      price.setTextColor(Color.parseColor("#2E7D32"));
+
+                      info.addView(name);
+                      info.addView(price);
+                      col.addView(img);
+                      col.addView(info);
+                      card.addView(col);
+                      card.setOnClickListener(v -> showProductDetailDialog(p));
+                      dealsRow.addView(card);
+                  }
+              }
+
+              // SHOW 2-3 PRODUCTS PER CATEGORY ON HOME PAGE, ORDER ENABLED ONLY WHEN ADMIN SETS LIVE
               private void renderProducts() {
                   productContainer.removeAllViews();
                   List<Product> filtered = new ArrayList<>();
+                  Map<String, Integer> catCount = new HashMap<>();
+
                   for (Product p : allProducts) {
-                      boolean matchCat = selectedCategory.equals("All") || p.category.equalsIgnoreCase(selectedCategory);
                       boolean matchSearch = searchQuery.isEmpty() || p.name.toLowerCase().contains(searchQuery) || p.category.toLowerCase().contains(searchQuery);
-                      if (matchCat && matchSearch) filtered.add(p);
+                      if (!matchSearch) continue;
+
+                      if (selectedCategory.equals("All")) {
+                          int c = catCount.getOrDefault(p.category, 0);
+                          if (c < 2) {
+                              filtered.add(p);
+                              catCount.put(p.category, c + 1);
+                          }
+                      } else if (p.category.equalsIgnoreCase(selectedCategory)) {
+                          filtered.add(p);
+                      }
                   }
 
-                  // 2-Column Flipkart Grid
                   for (int i = 0; i < filtered.size(); i += 2) {
                       LinearLayout gridRow = new LinearLayout(this);
                       gridRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -457,8 +633,8 @@ jobs:
 
               private MaterialCardView createProductCard(Product p) {
                   MaterialCardView card = new MaterialCardView(this);
-                  card.setRadius(16);
-                  card.setCardElevation(3);
+                  card.setRadius(18);
+                  card.setCardElevation(4);
                   card.setCardBackgroundColor(Color.WHITE);
                   LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, -2, 1f);
                   cp.setMargins(8, 8, 8, 8);
@@ -467,10 +643,9 @@ jobs:
                   LinearLayout col = new LinearLayout(this);
                   col.setOrientation(LinearLayout.VERTICAL);
 
-                  // Image Container with Discount Badge
                   FrameLayout imgFrame = new FrameLayout(this);
                   imgFrame.setLayoutParams(new LinearLayout.LayoutParams(-1, 340));
-                  imgFrame.setBackgroundColor(Color.parseColor("#FAFAFA"));
+                  imgFrame.setBackgroundColor(Color.parseColor("#FFF8E1"));
 
                   ImageView img = new ImageView(this);
                   img.setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
@@ -496,7 +671,6 @@ jobs:
                   imgFrame.addView(offBadge);
                   imgFrame.setOnClickListener(v -> showProductDetailDialog(p));
 
-                  // Product Info Section
                   LinearLayout info = new LinearLayout(this);
                   info.setOrientation(LinearLayout.VERTICAL);
                   info.setPadding(16, 14, 16, 16);
@@ -510,7 +684,6 @@ jobs:
                   pName.setEllipsize(TextUtils.TruncateAt.END);
                   pName.setOnClickListener(v -> showProductDetailDialog(p));
 
-                  // Rating Pill
                   LinearLayout ratingRow = new LinearLayout(this);
                   ratingRow.setOrientation(LinearLayout.HORIZONTAL);
                   ratingRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -535,7 +708,6 @@ jobs:
                   ratingRow.addView(ratePill);
                   ratingRow.addView(freeDel);
 
-                  // Price Row with Strikethrough MRP
                   LinearLayout priceRow = new LinearLayout(this);
                   priceRow.setOrientation(LinearLayout.HORIZONTAL);
                   priceRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -555,7 +727,6 @@ jobs:
                   priceRow.addView(tvPrice);
                   priceRow.addView(tvMrp);
 
-                  // Add / Quantity Control
                   int qty = cart.getOrDefault(p, 0);
                   LinearLayout actionBox = new LinearLayout(this);
                   actionBox.setOrientation(LinearLayout.HORIZONTAL);
@@ -564,7 +735,20 @@ jobs:
                   actLp.setMargins(0, 12, 0, 0);
                   actionBox.setLayoutParams(actLp);
 
-                  if (qty == 0) {
+                  if (!p.isLive) {
+                      Button soonBtn = new Button(this);
+                      soonBtn.setText("⏳ COMING SOON");
+                      soonBtn.setTextSize(10);
+                      soonBtn.setTypeface(null, Typeface.BOLD);
+                      GradientDrawable soonBg = new GradientDrawable();
+                      soonBg.setColor(Color.parseColor("#E0E0E0"));
+                      soonBg.setCornerRadius(12);
+                      soonBtn.setBackground(soonBg);
+                      soonBtn.setTextColor(Color.parseColor("#616161"));
+                      soonBtn.setLayoutParams(new LinearLayout.LayoutParams(-1, -1));
+                      soonBtn.setOnClickListener(v -> Toast.makeText(this, "यह प्रोडक्ट जल्द ही लाइव होने वाला है!", Toast.LENGTH_SHORT).show());
+                      actionBox.addView(soonBtn);
+                  } else if (qty == 0) {
                       Button addBtn = new Button(this);
                       addBtn.setText("+ ADD TO CART");
                       addBtn.setTextSize(11);
@@ -658,17 +842,22 @@ jobs:
                   sizeSpinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, sizes));
                   box.addView(sizeSpinner);
 
-                  new AlertDialog.Builder(this)
+                  AlertDialog.Builder dlg = new AlertDialog.Builder(this)
                       .setTitle("Product Details")
                       .setView(box)
-                      .setPositiveButton("🛒 Add to Cart", (d, w) -> {
+                      .setNegativeButton("Close", null);
+
+                  if (p.isLive) {
+                      dlg.setPositiveButton("🛒 Add to Cart", (d, w) -> {
                           cart.put(p, cart.getOrDefault(p, 0) + 1);
                           updateCartButton();
                           renderProducts();
                           Toast.makeText(this, p.name + " added to cart!", Toast.LENGTH_SHORT).show();
-                      })
-                      .setNegativeButton("Close", null)
-                      .show();
+                      });
+                  } else {
+                      dlg.setPositiveButton("⏳ Coming Soon", (d, w) -> Toast.makeText(this, "यह प्रोडक्ट जल्द ही लाइव होगा!", Toast.LENGTH_SHORT).show());
+                  }
+                  dlg.show();
               }
 
               private void loadNetworkImage(String urlStr, ImageView imageView) {
@@ -681,9 +870,10 @@ jobs:
                       try {
                           URL url = new URL(urlStr);
                           HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-                          conn.setConnectTimeout(5000);
-                          conn.setReadTimeout(5000);
-                          conn.setDoInput(true);
+                          conn.setInstanceFollowRedirects(true);
+                          conn.setRequestProperty("User-Agent", "Mozilla/5.0");
+                          conn.setConnectTimeout(8000);
+                          conn.setReadTimeout(8000);
                           conn.connect();
                           InputStream input = conn.getInputStream();
                           Bitmap bmp = BitmapFactory.decodeStream(input);
@@ -926,16 +1116,88 @@ jobs:
                   etPin.setHint("Enter Admin PIN");
                   etPin.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
                   new AlertDialog.Builder(this)
-                      .setTitle("🔐 BB MART Admin Panel")
+                      .setTitle("🔐 BB MART Admin Control")
                       .setView(etPin)
                       .setPositiveButton("Unlock", (d, w) -> {
                           if (ADMIN_PIN.equals(etPin.getText().toString().trim())) {
-                              showAdminAddProductDialog();
+                              showAdminManageProductsDialog();
                           } else {
                               Toast.makeText(this, "Wrong Admin PIN!", Toast.LENGTH_SHORT).show();
                           }
                       })
                       .setNegativeButton("Cancel", null)
+                      .show();
+              }
+
+              private void showAdminManageProductsDialog() {
+                  ScrollView sv = new ScrollView(this);
+                  LinearLayout root = new LinearLayout(this);
+                  root.setOrientation(LinearLayout.VERTICAL);
+                  root.setPadding(24, 20, 24, 20);
+
+                  Button btnAddNew = new Button(this);
+                  btnAddNew.setText("➕ Add New Custom Product");
+                  btnAddNew.setBackgroundColor(Color.parseColor("#FFC107"));
+                  btnAddNew.setTextColor(Color.parseColor("#1A1A1A"));
+                  btnAddNew.setTypeface(null, Typeface.BOLD);
+                  btnAddNew.setOnClickListener(v -> showAdminAddProductDialog());
+                  root.addView(btnAddNew);
+
+                  LinearLayout bulkRow = new LinearLayout(this);
+                  bulkRow.setOrientation(LinearLayout.HORIZONTAL);
+                  bulkRow.setPadding(0, 12, 0, 16);
+
+                  Button btnLiveAll = new Button(this);
+                  btnLiveAll.setText("🟢 LIVE ALL ORDERS");
+                  btnLiveAll.setTextSize(10);
+                  btnLiveAll.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+                  btnLiveAll.setOnClickListener(v -> {
+                      for (Product p : allProducts) p.isLive = true;
+                      saveProductsToStorage();
+                      renderProducts();
+                      Toast.makeText(this, "All Orders are now LIVE!", Toast.LENGTH_SHORT).show();
+                  });
+
+                  Button btnHideAll = new Button(this);
+                  btnHideAll.setText("⏳ COMING SOON ALL");
+                  btnHideAll.setTextSize(10);
+                  btnHideAll.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+                  btnHideAll.setOnClickListener(v -> {
+                      for (Product p : allProducts) p.isLive = false;
+                      saveProductsToStorage();
+                      renderProducts();
+                      Toast.makeText(this, "All Products set to Coming Soon!", Toast.LENGTH_SHORT).show();
+                  });
+
+                  bulkRow.addView(btnLiveAll);
+                  bulkRow.addView(btnHideAll);
+                  root.addView(bulkRow);
+
+                  TextView hint = new TextView(this);
+                  hint.setText("ON = Order Live  |  OFF = Coming Soon:");
+                  hint.setTextSize(12);
+                  hint.setTypeface(null, Typeface.BOLD);
+                  hint.setPadding(0, 0, 0, 12);
+                  root.addView(hint);
+
+                  for (Product p : allProducts) {
+                      Switch sw = new Switch(this);
+                      sw.setText(p.name + " (₹" + p.price + ") [" + p.category + "]");
+                      sw.setChecked(p.isLive);
+                      sw.setPadding(0, 14, 0, 14);
+                      sw.setOnCheckedChangeListener((btn, checked) -> {
+                          p.isLive = checked;
+                          saveProductsToStorage();
+                          renderProducts();
+                      });
+                      root.addView(sw);
+                  }
+
+                  sv.addView(root);
+                  new AlertDialog.Builder(this)
+                      .setTitle("🎛️ Manage Live Order Products")
+                      .setView(sv)
+                      .setPositiveButton("Done", null)
                       .show();
               }
 
@@ -957,7 +1219,7 @@ jobs:
                   new AlertDialog.Builder(this)
                       .setTitle("➕ Add New Product (Admin)")
                       .setView(box)
-                      .setPositiveButton("Save Product", (d, w) -> {
+                      .setPositiveButton("Save (Coming Soon)", (d, w) -> {
                           try {
                               String name = etName.getText().toString().trim();
                               String cat = etCat.getText().toString().trim();
@@ -965,11 +1227,12 @@ jobs:
                               int mrp = Integer.parseInt(etMrp.getText().toString().trim());
                               String imgUrl = etImg.getText().toString().trim();
                               String desc = etDesc.getText().toString().trim();
-                              if (imgUrl.isEmpty()) imgUrl = "https://unsplash.com";
-                              allProducts.add(0, new Product("P" + System.currentTimeMillis(), name, cat, price, mrp, imgUrl, desc, "4.5"));
+                              if (imgUrl.isEmpty()) imgUrl = imgHost() + "1523275335684-37898b6baf30?w=400";
+                              allProducts.add(0, new Product("P" + System.currentTimeMillis(), name, cat, price, mrp, imgUrl, desc, "4.5", false));
                               saveProductsToStorage();
+                              renderDealsStrip();
                               renderProducts();
-                              Toast.makeText(this, "Product Added!", Toast.LENGTH_SHORT).show();
+                              Toast.makeText(this, "Product Added! Turn ON switch to enable Orders.", Toast.LENGTH_LONG).show();
                           } catch (Exception e) {
                               Toast.makeText(this, "Please fill all fields properly!", Toast.LENGTH_SHORT).show();
                           }
@@ -985,59 +1248,34 @@ jobs:
                           JSONObject o = new JSONObject();
                           o.put("id", p.id); o.put("name", p.name); o.put("category", p.category);
                           o.put("price", p.price); o.put("mrp", p.mrp); o.put("imageUrl", p.imageUrl);
-                          o.put("desc", p.desc); o.put("rating", p.rating);
+                          o.put("desc", p.desc); o.put("rating", p.rating); o.put("isLive", p.isLive);
                           arr.put(o);
                       }
-                      prefs.edit().putString("saved_products_v2", arr.toString()).apply();
+                      prefs.edit().putString("saved_products_v6", arr.toString()).apply();
                   } catch (Exception ignored) {}
               }
 
               private void loadProductsFromStorage() {
                   allProducts.clear();
                   try {
-                      String json = prefs.getString("saved_products_v2", "");
+                      String json = prefs.getString("saved_products_v6", "");
                       if (!json.isEmpty()) {
                           JSONArray arr = new JSONArray(json);
                           for (int i = 0; i < arr.length(); i++) {
                               JSONObject o = arr.getJSONObject(i);
                               allProducts.add(new Product(o.getString("id"), o.getString("name"), o.getString("category"),
-                                      o.getInt("price"), o.getInt("mrp"), o.getString("imageUrl"), o.getString("desc"), o.optString("rating", "4.4")));
+                                      o.getInt("price"), o.getInt("mrp"), o.getString("imageUrl"), o.getString("desc"),
+                                      o.optString("rating", "4.4"), o.optBoolean("isLive", false)));
                           }
                           return;
                       }
                   } catch (Exception ignored) {}
 
-                  allProducts.add(new Product("1", "Premium Cotton Casual Shirt", "Men's Wear", 499, 999, "https://unsplash.com", "Slim Fit • Breathable Pure Cotton", "4.5"));
-                  allProducts.add(new Product("2", "Men's Slim Fit Denim Jeans", "Men's Wear", 799, 1499, "https://unsplash.com", "Stretchable • Dark Indigo Blue", "4.4"));
-                  allProducts.add(new Product("3", "Designer Printed Kurti Set", "Girls' Wear", 599, 1299, "https://unsplash.com", "Soft Rayon • Festive & Daily Wear", "4.6"));
-                  allProducts.add(new Product("4", "Stylish Women's Floral Top", "Girls' Wear", 399, 799, "https://unsplash.com", "Soft Georgette • Trendy Design", "4.3"));
-                  allProducts.add(new Product("5", "Air Cushion Running Shoes", "Footwear", 899, 1999, "https://unsplash.com", "Ultra Lightweight • Daily Comfort", "4.7"));
-                  allProducts.add(new Product("6", "UV Protected Aviator Sunglasses", "Sunglasses", 299, 699, "https://unsplash.com", "100% Polarized • Metal Frame", "4.4"));
-                  allProducts.add(new Product("7", "Herbal Glow Facial & Care Kit", "Cosmetics", 349, 699, "https://unsplash.com", "Natural Extracts • All Skin Types", "4.5"));
-                  allProducts.add(new Product("8", "Waterproof College Backpack", "Bags", 649, 1299, "https://unsplash.com", "30L Capacity • Padded Laptop Sleeve", "4.6"));
-                  allProducts.add(new Product("9", "Smart Fitness Watch Pro", "Lifestyle", 999, 2499, "https://unsplash.com", "Heart Rate • 7 Days Battery Backup", "4.5"));
-                  allProducts.add(new Product("10", "Non-Stick Cookware Set (3 Pc)", "Kitchen", 1199, 2299, "https://unsplash.com", "Induction Base • PFOA Free Coating", "4.4"));
-                  saveProductsToStorage();
-              }
-          }
-          EOF
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-
-      - name: Build Debug APK
-        run: gradle --no-daemon :app:assembleDebug
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: BB-mart-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+                  String h = imgHost();
+                  allProducts.add(new Product("1", "Premium Cotton Casual Shirt", "Men's Wear", 499, 999, h + "1596755094514-f87e34085b2c?w=400", "Slim Fit • Pure Cotton", "4.5", false));
+                  allProducts.add(new Product("2", "Men's Slim Fit Denim Jeans", "Men's Wear", 799, 1499, h + "1542272604-787c3835535d?w=400", "Stretchable • Dark Indigo", "4.4", false));
+                  allProducts.add(new Product("3", "Classic Polo Collar T-Shirt", "Men's Wear", 399, 799, h + "1521572163474-6864f9cf17ab?w=400", "Breathable Pique Fabric", "4.3", false));
+                  allProducts.add(new Product("4", "Designer Printed Kurti Set", "Girls' Wear", 599, 1299, h + "1583391733956-6c78276477e2?w=400", "Soft Rayon • Festive Wear", "4.6", false));
+                  allProducts.add(new Product("5", "Stylish Women's Floral Top", "Girls' Wear", 399, 799, h + "1564257631407-4deb1f99d992?w=400", "Soft Georgette • Trendy", "4.3", false));
+                  allProducts.add(new Product("6", "Ethnic Anarkali Gown Dress", "Girls' Wear", 899, 1899, h + "1595777457583-95e059d581b8?w=400", "Party Wear • Premium Silk", "4.7", false));
+                  allProducts.add(new Product("7", "Air Cushion Running Shoes", "Footwear", 899, 1999, h + "1542291026-7eec264c27ff?w=400
