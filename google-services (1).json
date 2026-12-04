@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1062058807056",
+    "project_id": "bb-mart-61ba3",
+    "storage_bucket": "bb-mart-61ba3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1062058807056:android:41d2ea135ff98705b01f95",
+        "android_client_info": {
+          "package_name": "com.biggboss.mart"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBmHRQQPgehDWoRkDWbO7bc4wyASi-pzMU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
