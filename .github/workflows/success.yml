@@ -127,15 +127,15 @@ jobs:
               private SharedPreferences prefs;
               private int logoTapCount = 0;
 
-              private static String imgHost() {
-                  return "https://images." + "unsplash.com" + "/photo-";
+              private static String img(String id) {
+                  return "https://images." + "unsplash.com" + "/photo-" + id + "?w=400";
               }
 
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
                   getWindow().setStatusBarColor(Color.parseColor("#FFB300"));
-                  prefs = getSharedPreferences("BBMartPrefsV6", MODE_PRIVATE);
+                  prefs = getSharedPreferences("BBMartPrefsV7", MODE_PRIVATE);
 
                   loadProductsFromStorage();
 
@@ -591,7 +591,6 @@ jobs:
                   }
               }
 
-              // SHOW 2-3 PRODUCTS PER CATEGORY ON HOME PAGE, ORDER ENABLED ONLY WHEN ADMIN SETS LIVE
               private void renderProducts() {
                   productContainer.removeAllViews();
                   List<Product> filtered = new ArrayList<>();
@@ -1227,7 +1226,7 @@ jobs:
                               int mrp = Integer.parseInt(etMrp.getText().toString().trim());
                               String imgUrl = etImg.getText().toString().trim();
                               String desc = etDesc.getText().toString().trim();
-                              if (imgUrl.isEmpty()) imgUrl = imgHost() + "1523275335684-37898b6baf30?w=400";
+                              if (imgUrl.isEmpty()) imgUrl = img("1523275335684-37898b6baf30");
                               allProducts.add(0, new Product("P" + System.currentTimeMillis(), name, cat, price, mrp, imgUrl, desc, "4.5", false));
                               saveProductsToStorage();
                               renderDealsStrip();
@@ -1251,14 +1250,14 @@ jobs:
                           o.put("desc", p.desc); o.put("rating", p.rating); o.put("isLive", p.isLive);
                           arr.put(o);
                       }
-                      prefs.edit().putString("saved_products_v6", arr.toString()).apply();
+                      prefs.edit().putString("saved_products_v7", arr.toString()).apply();
                   } catch (Exception ignored) {}
               }
 
               private void loadProductsFromStorage() {
                   allProducts.clear();
                   try {
-                      String json = prefs.getString("saved_products_v6", "");
+                      String json = prefs.getString("saved_products_v7", "");
                       if (!json.isEmpty()) {
                           JSONArray arr = new JSONArray(json);
                           for (int i = 0; i < arr.length(); i++) {
@@ -1271,11 +1270,12 @@ jobs:
                       }
                   } catch (Exception ignored) {}
 
-                  String h = imgHost();
-                  allProducts.add(new Product("1", "Premium Cotton Casual Shirt", "Men's Wear", 499, 999, h + "1596755094514-f87e34085b2c?w=400", "Slim Fit • Pure Cotton", "4.5", false));
-                  allProducts.add(new Product("2", "Men's Slim Fit Denim Jeans", "Men's Wear", 799, 1499, h + "1542272604-787c3835535d?w=400", "Stretchable • Dark Indigo", "4.4", false));
-                  allProducts.add(new Product("3", "Classic Polo Collar T-Shirt", "Men's Wear", 399, 799, h + "1521572163474-6864f9cf17ab?w=400", "Breathable Pique Fabric", "4.3", false));
-                  allProducts.add(new Product("4", "Designer Printed Kurti Set", "Girls' Wear", 599, 1299, h + "1583391733956-6c78276477e2?w=400", "Soft Rayon • Festive Wear", "4.6", false));
-                  allProducts.add(new Product("5", "Stylish Women's Floral Top", "Girls' Wear", 399, 799, h + "1564257631407-4deb1f99d992?w=400", "Soft Georgette • Trendy", "4.3", false));
-                  allProducts.add(new Product("6", "Ethnic Anarkali Gown Dress", "Girls' Wear", 899, 1899, h + "1595777457583-95e059d581b8?w=400", "Party Wear • Premium Silk", "4.7", false));
-                  allProducts.add(new Product("7", "Air Cushion Running Shoes", "Footwear", 899, 1999, h + "1542291026-7eec264c27ff?w=400
+                  allProducts.add(new Product("1", "Premium Cotton Casual Shirt", "Men's Wear", 499, 999, img("1596755094514-f87e34085b2c"), "Slim Fit • Pure Cotton", "4.5", false));
+                  allProducts.add(new Product("2", "Men's Slim Fit Denim Jeans", "Men's Wear", 799, 1499, img("1542272604-787c3835535d"), "Stretchable • Dark Indigo", "4.4", false));
+                  allProducts.add(new Product("3", "Classic Polo Collar T-Shirt", "Men's Wear", 399, 799, img("1521572163474-6864f9cf17ab"), "Breathable Pique Fabric", "4.3", false));
+                  allProducts.add(new Product("4", "Designer Printed Kurti Set", "Girls' Wear", 599, 1299, img("1583391733956-6c78276477e2"), "Soft Rayon • Festive Wear", "4.6", false));
+                  allProducts.add(new Product("5", "Stylish Women's Floral Top", "Girls' Wear", 399, 799, img("1564257631407-4deb1f99d992"), "Soft Georgette • Trendy", "4.3", false));
+                  allProducts.add(new Product("6", "Ethnic Anarkali Gown Dress", "Girls' Wear", 899, 1899, img("1595777457583-95e059d581b8"), "Party Wear • Premium Silk", "4.7", false));
+                  allProducts.add(new Product("7", "Air Cushion Running Shoes", "Footwear", 899, 1999, img("1542291026-7eec264c27ff"), "Ultra Lightweight • Comfort", "4.7", false));
+                  allProducts.add(new Product("8", "Men's Casual White Sneakers", "Footwear", 749, 1499, img("1525966222134-fcfa99b8ae77"), "Anti-Slip Sole • Stylish", "4.5", false));
+                  allProducts.add(new Product("9", "Women's Comfort Flat Sandals", "Footwear", 449, 899
