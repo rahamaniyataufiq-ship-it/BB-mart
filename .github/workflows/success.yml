@@ -36,16 +36,19 @@ jobs:
           git commit -m "Sync Keystore & SHA1" || echo "Already synced"
           git push
 
-      - name: 5. Auto-Fix Manifest & Locate Project
+      - name: 5. Copy google-services.json & Fix Manifest
         run: |
-          # Find the AndroidManifest.xml and fix missing 'android:' prefixes if broken
+          APP_DIR=$(find . -type d -name "app" | head -n 1)
+          if [ -f "google-services.json" ] && [ -n "$APP_DIR" ]; then
+            cp -f google-services.json "$APP_DIR/google-services.json"
+          fi
           MANIFEST=$(find . -name "AndroidManifest.xml" | grep "src/main" | head -n 1)
           if [ -n "$MANIFEST" ]; then
             sed -i 's/ name=/ android:name=/g' "$MANIFEST"
             sed -i 's/android:android:/android:/g' "$MANIFEST"
           fi
 
-      - name: 6. Build Signed APK (Release & Fallback Debug)
+      - name: 6. Build Signed APK
         run: |
           APP_GRADLE=$(find . -path "*/app/build.gradle*" | head -n 1)
           PROJECT_ROOT=$(dirname $(dirname "$APP_GRADLE"))
