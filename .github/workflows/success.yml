@@ -44,7 +44,8 @@ jobs:
           fi
           MANIFEST=$(find . -name "AndroidManifest.xml" | grep "src/main" | head -n 1)
           if [ -n "$MANIFEST" ]; then
-            sed -i 's/ name=/ android:name=/g' "$MANIFEST"
+            sed -i 's|xmlns:android="[^"]*"|xmlns:android="http://android.com"|g' "$MANIFEST"
+            sed -i 's/\([[:space:]]\)name=/\1android:name=/g' "$MANIFEST"
             sed -i 's/android:android:/android:/g' "$MANIFEST"
           fi
 
@@ -52,7 +53,6 @@ jobs:
         run: |
           APP_GRADLE=$(find . -path "*/app/build.gradle*" | head -n 1)
           PROJECT_ROOT=$(dirname $(dirname "$APP_GRADLE"))
-          echo "Building from: $PROJECT_ROOT"
           cd "$PROJECT_ROOT"
           gradle assembleRelease \
             -Pandroid.injected.signing.store.file=$GITHUB_WORKSPACE/bb-mart-key.jks \
