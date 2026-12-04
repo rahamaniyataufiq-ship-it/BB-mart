@@ -1,25 +1,26 @@
-To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.7/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
-Daemon will be stopped at the end of the build 
+Alias name: bbmart
+Creation date: Dec 4, 2026
+Entry type: PrivateKeyEntry
+Certificate chain length: 1
+Certificate[1]:
+Owner: CN=BBMart, O=BBMart, C=IN
+Issuer: CN=BBMart, O=BBMart, C=IN
+Serial number: 6a59757c9a777768
+Valid from: Fri Dec 04 16:13:49 UTC 2026 until: Tue Apr 21 16:13:49 UTC 2054
+Certificate fingerprints:
+	 SHA1: A0:5A:3E:4E:51:75:24:AD:CF:16:7A:9B:57:D8:8A:71:83:88:92:59
+	 SHA256: D0:C7:03:52:05:87:A0:77:96:62:56:5B:15:B4:A1:D9:BB:45:4E:05:00:5D:C2:2F:9E:96:C8:E7:6C:09:65:02
+Signature algorithm name: SHA256withRSA
+Subject Public Key Algorithm: 2048-bit RSA key
+Version: 3
 
-> Task :app:signingReport
-Variant: debug
-Config: debug
-Store: /home/runner/.config/.android/debug.keystore
-Alias: AndroidDebugKey
-Error: Missing keystore
-----------
-Variant: release
-Config: null
-Store: null
-Alias: null
-----------
-Variant: debugAndroidTest
-Config: debug
-Store: /home/runner/.config/.android/debug.keystore
-Alias: AndroidDebugKey
-Error: Missing keystore
-----------
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1796396927128.json
+Extensions: 
 
-BUILD SUCCESSFUL in 6s
-1 actionable task: 1 executed
+#1: ObjectId: 2.5.29.14 Criticality=false
+SubjectKeyIdentifier [
+KeyIdentifier [
+0000: D1 C4 97 A9 8D 39 D9 08   95 0A 3E 5B F4 95 56 7E  .....9....>[..V.
+0010: 96 F7 17 9B                                        ....
+]
+]
+
