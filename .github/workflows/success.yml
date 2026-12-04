@@ -16,6 +16,7 @@ jobs:
       - name: Setup Logo, Manifest & Firebase Gradle
         run: |
           pip install pillow
+          cp -f google-services.json app/google-services.json || true
           rm -f app/build.gradle
           rm -f app/src/main/NewManifest.xml
           rm -rf app/src/main/res/mipmap-anydpi-v26
