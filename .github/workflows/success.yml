@@ -123,8 +123,10 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build Debug APK & Release AAB
-        run: gradle --no-daemon :app:assembleDebug :app:bundleRelease
+      - name: Show SHA1 & Build APK + AAB
+        run: |
+          gradle --no-daemon :app:signingReport | grep -E "SHA1:|SHA-256:" | head -n 4
+          gradle --no-daemon :app:assembleDebug :app:bundleRelease
 
       - name: Upload APK & PlayStore AAB
         uses: actions/upload-artifact@v4
@@ -133,13 +135,3 @@ jobs:
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/bundle/release/app-release.aab
-        run: |
-          gradle --no-daemon :app:signingReport | grep -E "SHA1:|SHA-256:" | head -n 4
-          gradle --no-daemon :app:assembleDebug :app:bundleRelease
-        run: |
-          gradle --no-daemon :app:signingReport | grep -E "SHA1:|SHA-256:" | head -n 4
-                  run: |
-          gradle --no-daemon :app:signingReport | grep -E "SHA1:|SHA-256:" | head -n 4
-          gradle --no-daemon :app:assembleDebug :app:bundleRelease
-          --no-daemon :app:assembleDebug :app:bundleRelease
-         
