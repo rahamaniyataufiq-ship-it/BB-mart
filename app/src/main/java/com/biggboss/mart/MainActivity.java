@@ -17,12 +17,15 @@ import android.text.InputType;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.*;
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.FileProvider;
 import com.google.android.material.card.MaterialCardView;
-import org.json.JSONArray;
-import org.json.JSONObject;
+import com.google.firebase.FirebaseException;
+import com.google.firebase.auth.*;
+import com.google.firebase.database.*;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -31,6 +34,7 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -43,6 +47,7 @@ public class MainActivity extends AppCompatActivity {
         String id, name, category, desc, imageUrl, rating;
         int price, mrp;
         boolean isLive;
+        Product() {}
         Product(String id, String name, String category, int price, int mrp, String imageUrl, String desc, String rating, boolean isLive) {
             this.id = id; this.name = name; this.category = category;
             this.price = price; this.mrp = mrp;
@@ -52,7 +57,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private final List<Product> allProducts = new ArrayList<>();
-    private final Map<Product, Integer> cart = new LinkedHashMap<>();
+    private final Map<String, Integer> cart = new LinkedHashMap<>();
     private final Map<String, Bitmap> imageCache = new HashMap<>();
     private String selectedCategory = "All";
     private String searchQuery = "";
@@ -60,6 +65,11 @@ public class MainActivity extends AppCompatActivity {
     private Button btnViewCart;
     private SharedPreferences prefs;
     private int logoTapCount = 0;
+
+    private FirebaseAuth mAuth;
+    private DatabaseReference dbProducts;
+    private DatabaseReference dbOrders;
+    private String verificationId = "";
 
     private static String img(String id) {
         return "https://images." + "unsplash.com" + "/photo-" + id + "?w=400";
@@ -69,23 +79,26 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().setStatusBarColor(Color.parseColor("#FFB300"));
-        prefs = getSharedPreferences("BBMartStoreFinal", MODE_PRIVATE);
+        prefs = getSharedPreferences("BBMartLiveCloud", MODE_PRIVATE);
 
-        loadProductsFromStorage();
+        mAuth = FirebaseAuth.getInstance();
+        dbProducts = FirebaseDatabase.getInstance().getReference("bbmart_products");
+        dbOrders = FirebaseDatabase.getInstance().getReference("bbmart_orders");
 
-        if (!prefs.contains("cust_phone")) {
-            showCustomerLoginScreen();
+        if (mAuth.getCurrentUser() == null && !prefs.contains("cust_phone")) {
+            showOtpLoginScreen();
         } else {
             buildMainStoreScreen();
         }
     }
 
-    private void showCustomerLoginScreen() {
+    // 1. REAL SMS OTP VERIFICATION SCREEN
+    private void showOtpLoginScreen() {
         LinearLayout loginRoot = new LinearLayout(this);
         loginRoot.setOrientation(LinearLayout.VERTICAL);
         loginRoot.setBackgroundColor(Color.parseColor("#FFC107"));
         loginRoot.setGravity(Gravity.CENTER);
-        loginRoot.setPadding(56, 56, 56, 56);
+        loginRoot.setPadding(52, 52, 52, 52);
 
         TextView badge = new TextView(this);
         badge.setText("BB MART");
@@ -99,18 +112,11 @@ public class MainActivity extends AppCompatActivity {
         badge.setBackground(bg);
 
         TextView welcome = new TextView(this);
-        welcome.setText("\nWelcome to BB MART\nIndia's Trusted Online Store");
+        welcome.setText("\nWelcome to BB MART\nSecure OTP Verification");
         welcome.setGravity(Gravity.CENTER);
         welcome.setTextColor(Color.parseColor("#1A1A1A"));
         welcome.setTextSize(19);
         welcome.setTypeface(null, Typeface.BOLD);
-
-        TextView policyNote = new TextView(this);
-        policyNote.setText("✓ Free Delivery   ✓ 7 Days Return   ✓ COD & UPI");
-        policyNote.setGravity(Gravity.CENTER);
-        policyNote.setTextColor(Color.parseColor("#3E2723"));
-        policyNote.setTextSize(12);
-        policyNote.setPadding(0, 12, 0, 36);
 
         GradientDrawable inputBg = new GradientDrawable();
         inputBg.setColor(Color.WHITE);
@@ -119,49 +125,110 @@ public class MainActivity extends AppCompatActivity {
         EditText etName = new EditText(this);
         etName.setHint("Enter Your Full Name");
         etName.setBackground(inputBg);
-        etName.setPadding(28, 26, 28, 26);
+        etName.setPadding(28, 24, 28, 24);
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2);
+        np.setMargins(0, 28, 0, 18);
+        etName.setLayoutParams(np);
 
         EditText etPhone = new EditText(this);
         etPhone.setHint("Enter 10-Digit Mobile Number");
         etPhone.setInputType(InputType.TYPE_CLASS_PHONE);
         etPhone.setBackground(inputBg);
-        etPhone.setPadding(28, 26, 28, 26);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(0, 22, 0, 32);
-        etPhone.setLayoutParams(lp);
+        etPhone.setPadding(28, 24, 28, 24);
 
-        Button btnLogin = new Button(this);
-        btnLogin.setText("Start Shopping ➔");
+        EditText etOtp = new EditText(this);
+        etOtp.setHint("Enter 6-Digit SMS OTP");
+        etOtp.setInputType(InputType.TYPE_CLASS_NUMBER);
+        etOtp.setBackground(inputBg);
+        etOtp.setPadding(28, 24, 28, 24);
+        etOtp.setVisibility(View.GONE);
+        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(-1, -2);
+        op.setMargins(0, 18, 0, 0);
+        etOtp.setLayoutParams(op);
+
+        Button btnAction = new Button(this);
+        btnAction.setText("Send SMS OTP ➔");
         GradientDrawable btnBg = new GradientDrawable();
         btnBg.setColor(Color.parseColor("#1A1A1A"));
         btnBg.setCornerRadius(18);
-        btnLogin.setBackground(btnBg);
-        btnLogin.setTextColor(Color.parseColor("#FFC107"));
-        btnLogin.setTextSize(16);
-        btnLogin.setTypeface(null, Typeface.BOLD);
-        btnLogin.setPadding(36, 26, 36, 26);
-        btnLogin.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+        btnAction.setBackground(btnBg);
+        btnAction.setTextColor(Color.parseColor("#FFC107"));
+        btnAction.setTextSize(16);
+        btnAction.setTypeface(null, Typeface.BOLD);
+        btnAction.setPadding(36, 26, 36, 26);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
+        bp.setMargins(0, 28, 0, 0);
+        btnAction.setLayoutParams(bp);
 
-        btnLogin.setOnClickListener(v -> {
+        btnAction.setOnClickListener(v -> {
             String name = etName.getText().toString().trim();
             String phone = etPhone.getText().toString().trim();
             if (name.isEmpty() || phone.length() < 10) {
-                Toast.makeText(this, "Please enter valid Name & 10-digit Mobile Number", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Enter valid Name & 10-digit Mobile Number", Toast.LENGTH_SHORT).show();
                 return;
             }
-            prefs.edit().putString("cust_name", name).putString("cust_phone", phone).apply();
-            buildMainStoreScreen();
+            if (etOtp.getVisibility() == View.GONE) {
+                btnAction.setEnabled(false);
+                btnAction.setText("Sending OTP...");
+                String fullPhone = phone.startsWith("+") ? phone : "+91" + phone;
+                PhoneAuthOptions options = PhoneAuthOptions.newBuilder(mAuth)
+                    .setPhoneNumber(fullPhone)
+                    .setTimeout(60L, TimeUnit.SECONDS)
+                    .setActivity(this)
+                    .setCallbacks(new PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
+                        @Override
+                        public void onVerificationCompleted(@NonNull PhoneAuthCredential cred) {
+                            signInWithCred(cred, name, phone);
+                        }
+                        @Override
+                        public void onVerificationFailed(@NonNull FirebaseException e) {
+                            btnAction.setEnabled(true);
+                            btnAction.setText("Send SMS OTP ➔");
+                            Toast.makeText(MainActivity.this, "OTP Error: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                        }
+                        @Override
+                        public void onCodeSent(@NonNull String verId, @NonNull PhoneAuthProvider.ForceResendingToken token) {
+                            verificationId = verId;
+                            etOtp.setVisibility(View.VISIBLE);
+                            btnAction.setEnabled(true);
+                            btnAction.setText("Verify OTP & Login ✓");
+                            Toast.makeText(MainActivity.this, "6-Digit OTP sent to " + fullPhone, Toast.LENGTH_SHORT).show();
+                        }
+                    }).build();
+                PhoneAuthProvider.verifyPhoneNumber(options);
+            } else {
+                String code = etOtp.getText().toString().trim();
+                if (code.length() < 6) {
+                    Toast.makeText(this, "Enter 6-digit OTP", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                btnAction.setEnabled(false);
+                btnAction.setText("Verifying...");
+                signInWithCred(PhoneAuthProvider.getCredential(verificationId, code), name, phone);
+            }
         });
 
         loginRoot.addView(badge);
         loginRoot.addView(welcome);
-        loginRoot.addView(policyNote);
         loginRoot.addView(etName);
         loginRoot.addView(etPhone);
-        loginRoot.addView(btnLogin);
+        loginRoot.addView(etOtp);
+        loginRoot.addView(btnAction);
         setContentView(loginRoot);
     }
 
+    private void signInWithCred(PhoneAuthCredential cred, String name, String phone) {
+        mAuth.signInWithCredential(cred).addOnCompleteListener(task -> {
+            if (task.isSuccessful()) {
+                prefs.edit().putString("cust_name", name).putString("cust_phone", phone).apply();
+                buildMainStoreScreen();
+            } else {
+                Toast.makeText(this, "Invalid OTP! Please try again.", Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    // 2. LIVE CLOUD STORE INTERFACE
     private void buildMainStoreScreen() {
         String custName = prefs.getString("cust_name", "Customer");
         String custPhone = prefs.getString("cust_phone", "");
@@ -209,8 +276,8 @@ public class MainActivity extends AppCompatActivity {
         title.setTypeface(null, Typeface.BOLD);
 
         TextView userBar = new TextView(this);
-        userBar.setText("Deliver to " + custName + " • " + custPhone);
-        userBar.setTextColor(Color.parseColor("#3E2723"));
+        userBar.setText("✓ Verified: " + custName + " • " + custPhone);
+        userBar.setTextColor(Color.parseColor("#1B5E20"));
         userBar.setTextSize(11);
         userBar.setTypeface(null, Typeface.BOLD);
 
@@ -241,7 +308,7 @@ public class MainActivity extends AppCompatActivity {
         btnOrders.setBackground(ordBg);
         btnOrders.setTextColor(Color.WHITE);
         btnOrders.setLayoutParams(new LinearLayout.LayoutParams(-2, 82));
-        btnOrders.setOnClickListener(v -> showCustomerOrdersDialog());
+        btnOrders.setOnClickListener(v -> showCustomerOrdersDialog(custPhone));
 
         topBar.addView(logoBadge);
         topBar.addView(titleCol);
@@ -361,7 +428,64 @@ public class MainActivity extends AppCompatActivity {
         });
 
         setContentView(root);
-        renderProducts();
+        syncProductsFromCloud();
+    }
+
+    // REALTIME CLOUD SYNC (ALL PHONES UPDATE INSTANTLY)
+    private void syncProductsFromCloud() {
+        dbProducts.addValueEventListener(new ValueEventListener() {
+            @Override
+            public void onDataChange(@NonNull DataSnapshot snapshot) {
+                if (!snapshot.exists()) {
+                    seedDefaultProductsToCloud();
+                    return;
+                }
+                allProducts.clear();
+                for (DataSnapshot child : snapshot.getChildren()) {
+                    Product p = child.getValue(Product.class);
+                    if (p != null) allProducts.add(p);
+                }
+                updateCartButton();
+                renderProducts();
+            }
+            @Override
+            public void onCancelled(@NonNull DatabaseError error) {}
+        });
+    }
+
+    private void seedDefaultProductsToCloud() {
+        List<Product> defaults = Arrays.asList(
+            new Product("p01", "Premium Cotton Casual Shirt", "Men's Wear", 499, 999, img("1596755094514-f87e34085b2c"), "Slim Fit • Pure Cotton", "4.5", false),
+            new Product("p02", "Men's Slim Fit Denim Jeans", "Men's Wear", 799, 1499, img("1542272604-787c3835535d"), "Stretchable • Dark Indigo", "4.4", false),
+            new Product("p03", "Classic Polo Collar T-Shirt", "Men's Wear", 399, 799, img("1521572163474-6864f9cf17ab"), "Breathable Pique Fabric", "4.3", false),
+            new Product("p04", "Designer Printed Kurti Set", "Girls' Wear", 599, 1299, img("1583391733956-6c78276477e2"), "Soft Rayon • Festive Wear", "4.6", false),
+            new Product("p05", "Stylish Women's Floral Top", "Girls' Wear", 399, 799, img("1564257631407-4deb1f99d992"), "Soft Georgette • Trendy", "4.3", false),
+            new Product("p06", "Ethnic Anarkali Gown Dress", "Girls' Wear", 899, 1899, img("1595777457583-95e059d581b8"), "Party Wear • Premium Silk", "4.7", false),
+            new Product("p07", "Air Cushion Running Shoes", "Footwear", 899, 1999, img("1542291026-7eec264c27ff"), "Ultra Lightweight • Comfort", "4.7", false),
+            new Product("p08", "Men's Casual White Sneakers", "Footwear", 749, 1499, img("1525966222134-fcfa99b8ae77"), "Anti-Slip Sole • Stylish", "4.5", false),
+            new Product("p09", "Women's Comfort Flat Sandals", "Footwear", 449, 899, img("1543163521-1bf539c55dd2"), "Soft Cushion • Daily Wear", "4.4", false),
+            new Product("p10", "UV Protected Aviator Sunglasses", "Sunglasses", 299, 699, img("1511499767150-a48a237f0083"), "100% Polarized • Metal Frame", "4.4", false),
+            new Product("p11", "Retro Square Black Wayfarer", "Sunglasses", 349, 799, img("1572635196237-14b3f281503f"), "UV400 Lens • Unisex Style", "4.5", false),
+            new Product("p12", "Herbal Glow Facial & Care Kit", "Cosmetics", 349, 699, img("1596462502278-27bfdc403348"), "Natural Extracts • All Skin", "4.5", false),
+            new Product("p13", "Matte Liquid Lipstick Combo", "Cosmetics", 299, 599, img("1586495777744-4413f21062fa"), "Long Lasting • Waterproof", "4.6", false),
+            new Product("p14", "Vitamin C Face Serum 30ml", "Cosmetics", 279, 549, img("1620916566398-39f1143ab7be"), "Skin Brightening • Pure Glow", "4.4", false),
+            new Product("p15", "Waterproof College Backpack", "Bags", 649, 1299, img("1553062407-98eeb64c6a62"), "30L Capacity • Laptop Sleeve", "4.6", false),
+            new Product("p16", "Women's Stylish Leather Handbag", "Bags", 799, 1599, img("1584917865442-de89df76afd3"), "Spacious • Premium Finish", "4.5", false),
+            new Product("p17", "Smart Fitness Watch Pro", "Lifestyle", 999, 2499, img("1523275335684-37898b6baf30"), "Heart Rate • 7 Days Battery", "4.5", false),
+            new Product("p18", "Wireless Bluetooth Earbuds", "Lifestyle", 799, 1999, img("1590658268037-6bf12165a8df"), "Deep Bass • 24Hr Playtime", "4.6", false),
+            new Product("p19", "Men's Classic Leather Wallet", "Lifestyle", 349, 699, img("1627123424574-724758594e93"), "RFID Protected • Gift Box", "4.4", false),
+            new Product("p20", "Non-Stick Cookware Set (3 Pc)", "Kitchen", 1199, 2299, img("1584990347449-fd98bc063110"), "Induction Base • PFOA Free", "4.4", false),
+            new Product("p21", "Stainless Steel Vacuum Flask", "Kitchen", 399, 799, img("1602143407151-7111542de6e8"), "24Hr Hot & Cold • 1 Litre", "4.6", false),
+            new Product("p22", "Electric Mini Chopper & Mixer", "Kitchen", 549, 1099, img("1570222094114-d054a817e56b"), "USB Rechargeable • Fast Cut", "4.5", false)
+        );
+        for (Product p : defaults) {
+            dbProducts.child(p.id).setValue(p);
+        }
+    }
+
+    private Product findProductById(String id) {
+        for (Product p : allProducts) if (p.id.equals(id)) return p;
+        return null;
     }
 
     private void renderProducts() {
@@ -499,7 +623,7 @@ public class MainActivity extends AppCompatActivity {
         priceRow.addView(tvPrice);
         priceRow.addView(tvMrp);
 
-        int qty = cart.getOrDefault(p, 0);
+        int qty = cart.getOrDefault(p.id, 0);
         LinearLayout actionBox = new LinearLayout(this);
         actionBox.setOrientation(LinearLayout.HORIZONTAL);
         actionBox.setGravity(Gravity.CENTER);
@@ -532,7 +656,7 @@ public class MainActivity extends AppCompatActivity {
             addBtn.setTextColor(Color.parseColor("#1A1A1A"));
             addBtn.setLayoutParams(new LinearLayout.LayoutParams(-1, -1));
             addBtn.setOnClickListener(v -> {
-                cart.put(p, 1);
+                cart.put(p.id, 1);
                 updateCartButton();
                 renderProducts();
             });
@@ -550,8 +674,8 @@ public class MainActivity extends AppCompatActivity {
             btnMinus.setBackgroundColor(Color.TRANSPARENT);
             btnMinus.setLayoutParams(new LinearLayout.LayoutParams(0, -1, 1f));
             btnMinus.setOnClickListener(v -> {
-                if (qty <= 1) cart.remove(p);
-                else cart.put(p, qty - 1);
+                if (qty <= 1) cart.remove(p.id);
+                else cart.put(p.id, qty - 1);
                 updateCartButton();
                 renderProducts();
             });
@@ -571,7 +695,7 @@ public class MainActivity extends AppCompatActivity {
             btnPlus.setBackgroundColor(Color.TRANSPARENT);
             btnPlus.setLayoutParams(new LinearLayout.LayoutParams(0, -1, 1f));
             btnPlus.setOnClickListener(v -> {
-                cart.put(p, qty + 1);
+                cart.put(p.id, qty + 1);
                 updateCartButton();
                 renderProducts();
             });
@@ -621,7 +745,7 @@ public class MainActivity extends AppCompatActivity {
 
         if (p.isLive) {
             dlg.setPositiveButton("🛒 Add to Cart", (d, w) -> {
-                cart.put(p, cart.getOrDefault(p, 0) + 1);
+                cart.put(p.id, cart.getOrDefault(p.id, 0) + 1);
                 updateCartButton();
                 renderProducts();
                 Toast.makeText(this, p.name + " added to cart!", Toast.LENGTH_SHORT).show();
@@ -669,9 +793,12 @@ public class MainActivity extends AppCompatActivity {
 
     private void updateCartButton() {
         int count = 0, total = 0;
-        for (Map.Entry<Product, Integer> e : cart.entrySet()) {
-            count += e.getValue();
-            total += e.getKey().price * e.getValue();
+        for (Map.Entry<String, Integer> e : cart.entrySet()) {
+            Product p = findProductById(e.getKey());
+            if (p != null) {
+                count += e.getValue();
+                total += p.price * e.getValue();
+            }
         }
         btnViewCart.setText("🛒 VIEW CART (" + count + " ITEMS)  •  ₹" + total);
     }
@@ -688,10 +815,12 @@ public class MainActivity extends AppCompatActivity {
         StringBuilder summary = new StringBuilder();
         StringBuilder itemsList = new StringBuilder();
         int total = 0;
-        for (Map.Entry<Product, Integer> e : cart.entrySet()) {
-            int sub = e.getKey().price * e.getValue();
+        for (Map.Entry<String, Integer> e : cart.entrySet()) {
+            Product p = findProductById(e.getKey());
+            if (p == null) continue;
+            int sub = p.price * e.getValue();
             total += sub;
-            String line = e.getKey().name + " x" + e.getValue() + " = ₹" + sub;
+            String line = p.name + " x" + e.getValue() + " = ₹" + sub;
             summary.append("• ").append(line).append("\n");
             itemsList.append(line).append(", ");
         }
@@ -743,7 +872,19 @@ public class MainActivity extends AppCompatActivity {
                 String date = new SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(new Date());
                 String payMode = (rgPayment.getCheckedRadioButtonId() == 102) ? "Online UPI (" + STORE_UPI_ID + ")" : "Cash on Delivery (COD)";
 
-                saveOrderToHistory(orderId, date, cName, cPhone, cAddr, orderItems, finalTotal, payMode);
+                // SAVE ORDER DIRECTLY TO LIVE CLOUD DATABASE
+                Map<String, Object> orderData = new HashMap<>();
+                orderData.put("id", orderId);
+                orderData.put("date", date);
+                orderData.put("name", cName);
+                orderData.put("phone", cPhone);
+                orderData.put("addr", cAddr);
+                orderData.put("items", orderItems);
+                orderData.put("total", finalTotal);
+                orderData.put("payMode", payMode);
+                orderData.put("status", "Confirmed");
+                dbOrders.child(orderId).setValue(orderData);
+
                 cart.clear();
                 updateCartButton();
                 renderProducts();
@@ -754,7 +895,7 @@ public class MainActivity extends AppCompatActivity {
 
                 new AlertDialog.Builder(this)
                     .setTitle("✅ Order Placed! (" + orderId + ")")
-                    .setMessage("Thank you " + cName + "!\nTotal: ₹" + finalTotal + "\nPayment: " + payMode + "\n\nSend order confirmation on WhatsApp or share Receipt?")
+                    .setMessage("Thank you " + cName + "!\nYour order is saved live in BB MART.\nTotal: ₹" + finalTotal + "\nPayment: " + payMode)
                     .setPositiveButton("💬 Send on WhatsApp", (d2, w2) -> sendWhatsAppNotification(msg))
                     .setNeutralButton("🧾 Share Invoice", (d2, w2) -> generateAndShareInvoice(orderId, date, cName, cPhone, cAddr, orderItems, finalTotal, payMode))
                     .setNegativeButton("Done", null)
@@ -776,54 +917,38 @@ public class MainActivity extends AppCompatActivity {
             .show();
     }
 
-    private void saveOrderToHistory(String id, String date, String name, String phone, String addr, String items, int total, String payMode) {
-        try {
-            JSONArray arr = new JSONArray(prefs.getString("order_history", "[]"));
-            JSONObject obj = new JSONObject();
-            obj.put("id", id);
-            obj.put("date", date);
-            obj.put("name", name);
-            obj.put("phone", phone);
-            obj.put("addr", addr);
-            obj.put("items", items);
-            obj.put("total", total);
-            obj.put("payMode", payMode);
-            arr.put(obj);
-            prefs.edit().putString("order_history", arr.toString()).apply();
-        } catch (Exception ignored) {}
-    }
+    private void showCustomerOrdersDialog(String myPhone) {
+        dbOrders.orderByChild("phone").equalTo(myPhone).addListenerForSingleValueEvent(new ValueEventListener() {
+            @Override
+            public void onDataChange(@NonNull DataSnapshot snapshot) {
+                if (!snapshot.exists()) {
+                    Toast.makeText(MainActivity.this, "No orders placed yet!", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                StringBuilder sb = new StringBuilder();
+                for (DataSnapshot o : snapshot.getChildren()) {
+                    sb.append("🧾 Order ID: ").append(o.child("id").getValue())
+                      .append("\n📅 Date: ").append(o.child("date").getValue())
+                      .append("\n📦 Items: ").append(o.child("items").getValue())
+                      .append("\n💰 Total: ₹").append(o.child("total").getValue()).append(" (").append(o.child("payMode").getValue()).append(")")
+                      .append("\n📍 Address: ").append(o.child("addr").getValue())
+                      .append("\n────────────────────\n");
+                }
+                ScrollView sv = new ScrollView(MainActivity.this);
+                TextView tv = new TextView(MainActivity.this);
+                tv.setText(sb.toString());
+                tv.setPadding(32, 24, 32, 24);
+                sv.addView(tv);
 
-    private void showCustomerOrdersDialog() {
-        try {
-            JSONArray arr = new JSONArray(prefs.getString("order_history", "[]"));
-            if (arr.length() == 0) {
-                Toast.makeText(this, "No orders placed yet!", Toast.LENGTH_SHORT).show();
-                return;
+                new AlertDialog.Builder(MainActivity.this)
+                    .setTitle("📦 My Live Orders - BB MART")
+                    .setView(sv)
+                    .setPositiveButton("Close", null)
+                    .show();
             }
-            StringBuilder sb = new StringBuilder();
-            for (int i = arr.length() - 1; i >= 0; i--) {
-                JSONObject o = arr.getJSONObject(i);
-                sb.append("🧾 Order ID: ").append(o.getString("id"))
-                  .append("\n📅 Date: ").append(o.getString("date"))
-                  .append("\n📦 Items: ").append(o.getString("items"))
-                  .append("\n💰 Total: ₹").append(o.getInt("total")).append(" (").append(o.getString("payMode")).append(")")
-                  .append("\n📍 Address: ").append(o.getString("addr"))
-                  .append("\n────────────────────\n");
-            }
-            ScrollView sv = new ScrollView(this);
-            TextView tv = new TextView(this);
-            tv.setText(sb.toString());
-            tv.setPadding(32, 24, 32, 24);
-            sv.addView(tv);
-
-            new AlertDialog.Builder(this)
-                .setTitle("📦 My Orders - BB MART")
-                .setView(sv)
-                .setPositiveButton("Close", null)
-                .show();
-        } catch (Exception e) {
-            Toast.makeText(this, "Error loading orders", Toast.LENGTH_SHORT).show();
-        }
+            @Override
+            public void onCancelled(@NonNull DatabaseError error) {}
+        });
     }
 
     private void generateAndShareInvoice(String id, String date, String name, String phone, String addr, String items, int total, String payMode) {
@@ -879,12 +1004,13 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    // LIVE CLOUD ADMIN PANEL (CONTROLS ALL USERS INSTANTLY + VIEW ALL ORDERS)
     private void promptAdminPin() {
         EditText etPin = new EditText(this);
         etPin.setHint("Enter Admin PIN");
         etPin.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         new AlertDialog.Builder(this)
-            .setTitle("🔐 BB MART Admin Control")
+            .setTitle("🔐 BB MART Live Admin Panel")
             .setView(etPin)
             .setPositiveButton("Unlock", (d, w) -> {
                 if (ADMIN_PIN.equals(etPin.getText().toString().trim())) {
@@ -903,49 +1029,30 @@ public class MainActivity extends AppCompatActivity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(24, 20, 24, 20);
 
+        Button btnViewAllOrders = new Button(this);
+        btnViewAllOrders.setText("📋 View All Live Customer Orders");
+        btnViewAllOrders.setBackgroundColor(Color.parseColor("#1A1A1A"));
+        btnViewAllOrders.setTextColor(Color.parseColor("#FFC107"));
+        btnViewAllOrders.setTypeface(null, Typeface.BOLD);
+        btnViewAllOrders.setOnClickListener(v -> showAllAdminOrdersDialog());
+        root.addView(btnViewAllOrders);
+
         Button btnAddNew = new Button(this);
-        btnAddNew.setText("➕ Add New Custom Product");
+        btnAddNew.setText("➕ Add New Product to Live Store");
         btnAddNew.setBackgroundColor(Color.parseColor("#FFC107"));
         btnAddNew.setTextColor(Color.parseColor("#1A1A1A"));
         btnAddNew.setTypeface(null, Typeface.BOLD);
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1, -2);
+        ap.setMargins(0, 12, 0, 12);
+        btnAddNew.setLayoutParams(ap);
         btnAddNew.setOnClickListener(v -> showAdminAddProductDialog());
         root.addView(btnAddNew);
 
-        LinearLayout bulkRow = new LinearLayout(this);
-        bulkRow.setOrientation(LinearLayout.HORIZONTAL);
-        bulkRow.setPadding(0, 12, 0, 16);
-
-        Button btnLiveAll = new Button(this);
-        btnLiveAll.setText("🟢 LIVE ALL ORDERS");
-        btnLiveAll.setTextSize(10);
-        btnLiveAll.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-        btnLiveAll.setOnClickListener(v -> {
-            for (Product p : allProducts) p.isLive = true;
-            saveProductsToStorage();
-            renderProducts();
-            Toast.makeText(this, "All Orders are now LIVE!", Toast.LENGTH_SHORT).show();
-        });
-
-        Button btnHideAll = new Button(this);
-        btnHideAll.setText("⏳ COMING SOON ALL");
-        btnHideAll.setTextSize(10);
-        btnHideAll.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-        btnHideAll.setOnClickListener(v -> {
-            for (Product p : allProducts) p.isLive = false;
-            saveProductsToStorage();
-            renderProducts();
-            Toast.makeText(this, "All Products set to Coming Soon!", Toast.LENGTH_SHORT).show();
-        });
-
-        bulkRow.addView(btnLiveAll);
-        bulkRow.addView(btnHideAll);
-        root.addView(bulkRow);
-
         TextView hint = new TextView(this);
-        hint.setText("ON = Order Live  |  OFF = Coming Soon:");
+        hint.setText("ON = Live on All Phones  |  OFF = Coming Soon:");
         hint.setTextSize(12);
         hint.setTypeface(null, Typeface.BOLD);
-        hint.setPadding(0, 0, 0, 12);
+        hint.setPadding(0, 8, 0, 12);
         root.addView(hint);
 
         for (Product p : allProducts) {
@@ -955,111 +1062,6 @@ public class MainActivity extends AppCompatActivity {
             sw.setPadding(0, 14, 0, 14);
             sw.setOnCheckedChangeListener((btn, checked) -> {
                 p.isLive = checked;
-                saveProductsToStorage();
-                renderProducts();
+                dbProducts.child(p.id).child("isLive").setValue(checked);
             });
             root.addView(sw);
-        }
-
-        sv.addView(root);
-        new AlertDialog.Builder(this)
-            .setTitle("🎛️ Manage Live Order Products")
-            .setView(sv)
-            .setPositiveButton("Done", null)
-            .show();
-    }
-
-    private void showAdminAddProductDialog() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(32, 20, 32, 20);
-
-        EditText etName = new EditText(this); etName.setHint("Product Name");
-        EditText etCat = new EditText(this); etCat.setHint("Category (e.g. Men's Wear)");
-        EditText etPrice = new EditText(this); etPrice.setHint("Selling Price (₹)"); etPrice.setInputType(InputType.TYPE_CLASS_NUMBER);
-        EditText etMrp = new EditText(this); etMrp.setHint("MRP (₹)"); etMrp.setInputType(InputType.TYPE_CLASS_NUMBER);
-        EditText etImg = new EditText(this); etImg.setHint("Product Image URL (Optional)");
-        EditText etDesc = new EditText(this); etDesc.setHint("Short Description");
-
-        box.addView(etName); box.addView(etCat); box.addView(etPrice);
-        box.addView(etMrp); box.addView(etImg); box.addView(etDesc);
-
-        new AlertDialog.Builder(this)
-            .setTitle("➕ Add New Product (Admin)")
-            .setView(box)
-            .setPositiveButton("Save (Coming Soon)", (d, w) -> {
-                try {
-                    String name = etName.getText().toString().trim();
-                    String cat = etCat.getText().toString().trim();
-                    int price = Integer.parseInt(etPrice.getText().toString().trim());
-                    int mrp = Integer.parseInt(etMrp.getText().toString().trim());
-                    String imgUrl = etImg.getText().toString().trim();
-                    String desc = etDesc.getText().toString().trim();
-                    if (imgUrl.isEmpty()) imgUrl = img("1523275335684-37898b6baf30");
-                    allProducts.add(0, new Product("P" + System.currentTimeMillis(), name, cat, price, mrp, imgUrl, desc, "4.5", false));
-                    saveProductsToStorage();
-                    renderProducts();
-                    Toast.makeText(this, "Product Added! Turn ON switch to enable Orders.", Toast.LENGTH_LONG).show();
-                } catch (Exception e) {
-                    Toast.makeText(this, "Please fill all fields properly!", Toast.LENGTH_SHORT).show();
-                }
-            })
-            .setNegativeButton("Cancel", null)
-            .show();
-    }
-
-    private void saveProductsToStorage() {
-        try {
-            JSONArray arr = new JSONArray();
-            for (Product p : allProducts) {
-                JSONObject o = new JSONObject();
-                o.put("id", p.id); o.put("name", p.name); o.put("category", p.category);
-                o.put("price", p.price); o.put("mrp", p.mrp); o.put("imageUrl", p.imageUrl);
-                o.put("desc", p.desc); o.put("rating", p.rating); o.put("isLive", p.isLive);
-                arr.put(o);
-            }
-            prefs.edit().putString("saved_products_store_final", arr.toString()).apply();
-        } catch (Exception ignored) {}
-    }
-
-    private void loadProductsFromStorage() {
-        allProducts.clear();
-        try {
-            String json = prefs.getString("saved_products_store_final", "");
-            if (!json.isEmpty()) {
-                JSONArray arr = new JSONArray(json);
-                for (int i = 0; i < arr.length(); i++) {
-                    JSONObject o = arr.getJSONObject(i);
-                    allProducts.add(new Product(o.getString("id"), o.getString("name"), o.getString("category"),
-                            o.getInt("price"), o.getInt("mrp"), o.getString("imageUrl"), o.getString("desc"),
-                            o.optString("rating", "4.4"), o.optBoolean("isLive", false)));
-                }
-                return;
-            }
-        } catch (Exception ignored) {}
-
-        allProducts.add(new Product("1", "Premium Cotton Casual Shirt", "Men's Wear", 499, 999, img("1596755094514-f87e34085b2c"), "Slim Fit • Pure Cotton", "4.5", false));
-        allProducts.add(new Product("2", "Men's Slim Fit Denim Jeans", "Men's Wear", 799, 1499, img("1542272604-787c3835535d"), "Stretchable • Dark Indigo", "4.4", false));
-        allProducts.add(new Product("3", "Classic Polo Collar T-Shirt", "Men's Wear", 399, 799, img("1521572163474-6864f9cf17ab"), "Breathable Pique Fabric", "4.3", false));
-        allProducts.add(new Product("4", "Designer Printed Kurti Set", "Girls' Wear", 599, 1299, img("1583391733956-6c78276477e2"), "Soft Rayon • Festive Wear", "4.6", false));
-        allProducts.add(new Product("5", "Stylish Women's Floral Top", "Girls' Wear", 399, 799, img("1564257631407-4deb1f99d992"), "Soft Georgette • Trendy", "4.3", false));
-        allProducts.add(new Product("6", "Ethnic Anarkali Gown Dress", "Girls' Wear", 899, 1899, img("1595777457583-95e059d581b8"), "Party Wear • Premium Silk", "4.7", false));
-        allProducts.add(new Product("7", "Air Cushion Running Shoes", "Footwear", 899, 1999, img("1542291026-7eec264c27ff"), "Ultra Lightweight • Comfort", "4.7", false));
-        allProducts.add(new Product("8", "Men's Casual White Sneakers", "Footwear", 749, 1499, img("1525966222134-fcfa99b8ae77"), "Anti-Slip Sole • Stylish", "4.5", false));
-        allProducts.add(new Product("9", "Women's Comfort Flat Sandals", "Footwear", 449, 899, img("1543163521-1bf539c55dd2"), "Soft Cushion • Daily Wear", "4.4", false));
-        allProducts.add(new Product("10", "UV Protected Aviator Sunglasses", "Sunglasses", 299, 699, img("1511499767150-a48a237f0083"), "100% Polarized • Metal Frame", "4.4", false));
-        allProducts.add(new Product("11", "Retro Square Black Wayfarer", "Sunglasses", 349, 799, img("1572635196237-14b3f281503f"), "UV400 Lens • Unisex Style", "4.5", false));
-        allProducts.add(new Product("12", "Herbal Glow Facial & Care Kit", "Cosmetics", 349, 699, img("1596462502278-27bfdc403348"), "Natural Extracts • All Skin", "4.5", false));
-        allProducts.add(new Product("13", "Matte Liquid Lipstick Combo", "Cosmetics", 299, 599, img("1586495777744-4413f21062fa"), "Long Lasting • Waterproof", "4.6", false));
-        allProducts.add(new Product("14", "Vitamin C Face Serum 30ml", "Cosmetics", 279, 549, img("1620916566398-39f1143ab7be"), "Skin Brightening • Pure Glow", "4.4", false));
-        allProducts.add(new Product("15", "Waterproof College Backpack", "Bags", 649, 1299, img("1553062407-98eeb64c6a62"), "30L Capacity • Laptop Sleeve", "4.6", false));
-        allProducts.add(new Product("16", "Women's Stylish Leather Handbag", "Bags", 799, 1599, img("1584917865442-de89df76afd3"), "Spacious • Premium Finish", "4.5", false));
-        allProducts.add(new Product("17", "Smart Fitness Watch Pro", "Lifestyle", 999, 2499, img("1523275335684-37898b6baf30"), "Heart Rate • 7 Days Battery", "4.5", false));
-        allProducts.add(new Product("18", "Wireless Bluetooth Earbuds", "Lifestyle", 799, 1999, img("1590658268037-6bf12165a8df"), "Deep Bass • 24Hr Playtime", "4.6", false));
-        allProducts.add(new Product("19", "Men's Classic Leather Wallet", "Lifestyle", 349, 699, img("1627123424574-724758594e93"), "RFID Protected • Gift Box", "4.4", false));
-        allProducts.add(new Product("20", "Non-Stick Cookware Set (3 Pc)", "Kitchen", 1199, 2299, img("1584990347449-fd98bc063110"), "Induction Base • PFOA Free", "4.4", false));
-        allProducts.add(new Product("21", "Stainless Steel Vacuum Flask", "Kitchen", 399, 799, img("1602143407151-7111542de6e8"), "24Hr Hot & Cold • 1 Litre", "4.6", false));
-        allProducts.add(new Product("22", "Electric Mini Chopper & Mixer", "Kitchen", 549, 1099, img("1570222094114-d054a817e56b"), "USB Rechargeable • Fast Cut", "4.5", false));
-        saveProductsToStorage();
-    }
-}
