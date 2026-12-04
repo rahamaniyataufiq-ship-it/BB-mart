@@ -1,4 +1,4 @@
-name: Build BB MART Final Live APK & AAB
+name: Build BB MART Full and Final APK & AAB
 
 on:
   push:
@@ -125,7 +125,7 @@ jobs:
 
       - name: Show SHA1 & Build APK + AAB
         run: |
-          gradle --no-daemon :app:signingReport | grep -E "SHA1:|SHA-256:" | head -n 4
+          gradle --no-daemon :app:signingReport
           gradle --no-daemon :app:assembleDebug :app:bundleRelease
 
       - name: Upload APK & PlayStore AAB
