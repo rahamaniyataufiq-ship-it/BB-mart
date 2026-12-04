@@ -1,8 +1,4 @@
-name: Build BB MART Final APK
-
-on:
-  push:
-    branches: [ main ]
+branches: [ main ]
   workflow_dispatch:
 
 jobs:
