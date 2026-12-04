@@ -1,4 +1,4 @@
-name: BB-Mart Full Setup & APK Build
+name: BB-Mart Smart All-In-One Build
 
 on:
   workflow_dispatch:
@@ -7,40 +7,58 @@ permissions:
   contents: write
 
 jobs:
-  build-everything:
+  smart-build:
     runs-on: ubuntu-latest
     steps:
       - name: 1. Checkout Code
         uses: actions/checkout@v4
 
-      - name: 2. Setup Java 17
+      - name: 2. Setup Java 17 & Android SDK
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: 3. Create Permanent Keystore & SHA1 (Only Once)
+      - name: 3. Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: 4. Ensure Permanent Keystore & SHA1 Exist
         run: |
           if [ ! -f "bb-mart-key.jks" ]; then
             keytool -genkey -v -keystore bb-mart-key.jks -storepass bbmart123 -alias bbmart -keypass bbmart123 -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=BBMart,O=BBMart,C=IN"
           fi
           keytool -list -v -keystore bb-mart-key.jks -storepass bbmart123 -alias bbmart > SHA1_CODE.txt
-
-      - name: 4. Save Keystore & SHA1 to GitHub
-        run: |
           git config --global user.name "actions-user"
           git config --global user.email "actions@github.com"
           git add bb-mart-key.jks SHA1_CODE.txt
-          git commit -m "Saved Permanent Keystore & SHA1" || echo "Already up to date"
+          git commit -m "Sync Keystore & SHA1" || echo "Already synced"
           git push
 
-      - name: 5. Build Signed Release APK
+      - name: 5. Auto-Fix Manifest & Locate Project
         run: |
-          chmod +x gradlew
-          ./gradlew assembleRelease -Pandroid.injected.signing.store.file=$(pwd)/bb-mart-key.jks -Pandroid.injected.signing.store.password=bbmart123 -Pandroid.injected.signing.key.alias=bbmart -Pandroid.injected.signing.key.password=bbmart123
+          # Find the AndroidManifest.xml and fix missing 'android:' prefixes if broken
+          MANIFEST=$(find . -name "AndroidManifest.xml" | grep "src/main" | head -n 1)
+          if [ -n "$MANIFEST" ]; then
+            sed -i 's/ name=/ android:name=/g' "$MANIFEST"
+            sed -i 's/android:android:/android:/g' "$MANIFEST"
+          fi
 
-      - name: 6. Upload Final Signed APK
+      - name: 6. Build Signed APK (Release & Fallback Debug)
+        run: |
+          APP_GRADLE=$(find . -path "*/app/build.gradle*" | head -n 1)
+          PROJECT_ROOT=$(dirname $(dirname "$APP_GRADLE"))
+          echo "Building from: $PROJECT_ROOT"
+          cd "$PROJECT_ROOT"
+          gradle assembleRelease \
+            -Pandroid.injected.signing.store.file=$GITHUB_WORKSPACE/bb-mart-key.jks \
+            -Pandroid.injected.signing.store.password=bbmart123 \
+            -Pandroid.injected.signing.key.alias=bbmart \
+            -Pandroid.injected.signing.key.password=bbmart123
+
+      - name: 7. Upload Final Signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: BB-Mart-Signed-APK
-          path: app/build/outputs/apk/release/*.apk
+          name: BB-Mart-Final-Signed-APK
+          path: "**/build/outputs/apk/release/*.apk"
